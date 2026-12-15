@@ -20,6 +20,7 @@ from apps.ai_engine.services.protection import apply_protection
 from apps.ai_engine.services.relationships import build_entity_relationships
 from apps.ai_engine.services.risk import assess_privacy_risk
 from apps.ai_engine.services.verification import verify_protected_output
+from apps.ai_engine.services.residual import inspect_residual_types
 from apps.enterprise.models import OrganizationMembership, PrivacyPolicy
 from apps.enterprise.services import REVIEWABLE_POLICY_HOLDS, evaluate_policy_rules
 
@@ -230,7 +231,7 @@ class VerificationAgent:
         return result
 
     def inbound(self, original, response, findings):
-        if detect_sensitive_entities(response) or any(
+        if detect_sensitive_entities(response) or inspect_residual_types(response) or any(
             original[f['start_position']:f['end_position']].casefold() in response.casefold()
             for f in findings
         ):

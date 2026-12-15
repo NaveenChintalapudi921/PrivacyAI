@@ -21,6 +21,8 @@ SENSITIVITY_CATEGORIES = {
     'CREDIT_CARD': 'financial',
     'BANK_ACCOUNT': 'financial',
     'TAX_IDENTIFIER': 'financial',
+    'IFSC': 'financial',
+    'SALARY': 'financial',
     'PATIENT_ID': 'health',
     'MEDICAL_RECORD_ID': 'health',
     'CREDENTIAL': 'credential',
@@ -32,19 +34,25 @@ SENSITIVITY_CATEGORIES = {
 
 _PATTERNS: tuple[tuple[str, re.Pattern[str], int, float, str, str], ...] = (
     ('EMAIL', re.compile(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b'), 0, 0.99, 'personal', 'pseudonymize'),
+    ('PHONE', re.compile(r'(?<!\w)\+91[ -]?[6-9]\d{4}[ -]?\d{5}(?!\d)'), 0, 0.97, 'personal', 'pseudonymize'),
     ('PHONE', re.compile(r'(?<!\d)(?:\+?1[-.\s]?)?(?:\(?\d{3}\)?[-.\s]?)\d{3}[-.\s]?\d{4}(?!\d)'), 0, 0.96, 'personal', 'pseudonymize'),
     ('CREDIT_CARD', re.compile(r'(?<!\d)(?:\d[ -]*?){13,19}(?!\d)'), 0, 0.99, 'financial', 'full_redaction'),
     ('PHYSICAL_ADDRESS', re.compile(r'\b\d{1,5}\s+[A-Za-z0-9][A-Za-z0-9 .-]*(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd)\b', re.I), 0, 0.91, 'personal', 'pseudonymize'),
+    ('PHYSICAL_ADDRESS', re.compile(r'\b(?:residential[ \t]+|home[ \t]+)?address[ \t]*:[ \t]*(?:\[[A-Z][A-Z0-9_]*\][ \t]*[,;][ \t]*)?([^\r\n]+)', re.I), 1, 0.93, 'personal', 'pseudonymize'),
     ('DATE_OF_BIRTH', re.compile(r'\b(?:\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4})\b'), 0, 0.86, 'personal', 'pseudonymize'),
     ('GOVERNMENT_ID', re.compile(r'\b\d{3}-\d{2}-\d{4}\b'), 0, 0.99, 'personal', 'full_redaction'),
-    ('EMPLOYEE_ID', re.compile(r'\bEMP[-_]?\d{3,}\b', re.I), 0, 0.96, 'enterprise', 'pseudonymize'),
+    ('EMPLOYEE_ID', re.compile(r'\bEMP[-_]?(?:[A-Z]+[-_])?\d{3,}\b', re.I), 0, 0.96, 'enterprise', 'pseudonymize'),
     ('MEDICAL_RECORD_ID', re.compile(r'\bMRN\s*[:#-]?\s*([A-Z0-9-]{4,})\b', re.I), 1, 0.96, 'health', 'full_redaction'),
     ('PATIENT_ID', re.compile(r'\b(?:patient|member)\s+id\s*[:#=]?\s*([A-Z0-9-]{4,})\b', re.I), 1, 0.92, 'health', 'full_redaction'),
     ('BANK_ACCOUNT', re.compile(r'\b(?:bank\s+)?account(?:\s+number)?\s*[:#=]?\s*(\d{6,17})\b', re.I), 1, 0.94, 'financial', 'full_redaction'),
+    ('BANK_ACCOUNT', re.compile(r'\b(?:bank[ \t]+)?account(?:[ \t]+(?:number|no|test|value|identifier))*[ \t]*[:#=][ \t]*(\d{6,18})\b', re.I), 1, 0.97, 'financial', 'full_redaction'),
+    ('TAX_IDENTIFIER', re.compile(r'\b[A-Z]{5}\d{4}[A-Z]\b', re.I), 0, 0.96, 'financial', 'full_redaction'),
+    ('IFSC', re.compile(r'\b[A-Z]{4}0[A-Z0-9]{6}\b', re.I), 0, 0.95, 'financial', 'full_redaction'),
+    ('SALARY', re.compile(r'\b(?:salary|compensation|payroll|annual[ \t]+pay|monthly[ \t]+pay)[ \t]*[:=][ \t]*(?:(?:INR|Rs\.?)[ \t]*)?([0-9][0-9,]*(?:\.\d{1,2})?)\b', re.I), 1, 0.94, 'financial', 'full_redaction'),
     ('TAX_IDENTIFIER', re.compile(r'\b(?:tax\s+id|ein)\s*[:#=]?\s*([0-9-]{8,12})\b', re.I), 1, 0.94, 'financial', 'full_redaction'),
     ('CREDENTIAL', re.compile(r'\b(?:api[_ -]?key|secret|access[_ -]?token|password)\b\s*[:=]\s*[\'"]?([A-Za-z0-9._~+/-]{8,})', re.I), 1, 0.99, 'credential', 'full_redaction'),
     ('CREDENTIAL', re.compile(r'\bAKIA[0-9A-Z]{16}\b'), 0, 0.99, 'credential', 'full_redaction'),
-    ('PERSON', re.compile(r'\b(?:full\s+name|patient|employee|contact|name)\s*[:=]\s*([A-Z][\w’\'-]*(?:\s+[A-Z][\w’\'-]*){0,2})'), 1, 0.91, 'personal', 'pseudonymize'),
+    ('PERSON', re.compile(r'\b(?i:full[ \t]+name|patient|employee|contact|name)[ \t]*[:=][ \t]*([A-Z][\w’\'-]*(?:[ \t]+[A-Z][\w’\'-]*){0,2})'), 1, 0.91, 'personal', 'pseudonymize'),
     ('PERSON', re.compile(r'\b([A-Z][a-z][\w’\'-]*\s+[A-Z][a-z][\w’\'-]*)\s+(?:works|is|lives|was|has)\b'), 1, 0.82, 'personal', 'pseudonymize'),
     ('DEPARTMENT', re.compile(r'\b([A-Z][A-Za-z&-]*(?:\s+[A-Z][A-Za-z&-]*){0,2}\s+Department)\b'), 1, 0.83, 'quasi_identifier', 'generalize'),
     ('PROJECT', re.compile(r'\bProject\s+[A-Z][A-Za-z0-9_-]*(?:\s+[A-Z][A-Za-z0-9_-]*)?\b'), 0, 0.88, 'enterprise', 'pseudonymize'),
@@ -57,12 +65,12 @@ _PRESIDIO_IGNORED = {
 }
 _PRIORITY = {
     'CREDENTIAL': 0, 'GOVERNMENT_ID': 0, 'CREDIT_CARD': 0, 'BANK_ACCOUNT': 0,
-    'TAX_IDENTIFIER': 0, 'PATIENT_ID': 0, 'MEDICAL_RECORD_ID': 0,
+    'TAX_IDENTIFIER': 0, 'IFSC': 0, 'SALARY': 0, 'PATIENT_ID': 0, 'MEDICAL_RECORD_ID': 0,
     'PERSON': 1, 'EMAIL': 1, 'PHONE': 1, 'PHYSICAL_ADDRESS': 1,
     'DATE_OF_BIRTH': 1, 'ACCOUNT_IDENTIFIER': 1, 'USERNAME': 1,
     'EMPLOYEE_ID': 2, 'DEPARTMENT': 1, 'PROJECT': 1, 'ROLE': 3,
 }
-_PLACEHOLDER = re.compile(r'\[[A-Z][A-Z0-9_]*_\d{3}\]')
+_PLACEHOLDER = re.compile(r'\[(?:[A-Z][A-Z0-9_]*_\d{3}|[A-Z][A-Z0-9_]*_GENERALIZED|REDACTED|MASKED|DEPARTMENT|ROLE|PROJECT)\]')
 
 
 def _luhn_valid(value: str) -> bool:
@@ -116,7 +124,16 @@ def _candidate(
         return None
     if entity_type == 'CREDIT_CARD' and not _luhn_valid(value):
         return None
-    normalized_type = entity_type.upper()
+    normalized_type = {
+        'EMAIL_ADDRESS': 'EMAIL',
+        'PHONE_NUMBER': 'PHONE',
+    }.get(entity_type.upper(), entity_type.upper())
+    if normalized_type == 'PHONE' and value.isdigit() and len(value) == 10:
+        line_start = text.rfind('\n', 0, start) + 1
+        line_end = text.find('\n', end)
+        line = text[line_start:line_end if line_end >= 0 else len(text)]
+        if not re.search(r'\b(?:phone|mobile|telephone|contact|tel)\b', line, re.I):
+            return None
     return {
         'entity_type': normalized_type,
         'start_position': start,
@@ -175,7 +192,8 @@ def detect_sensitive_entities(text: str) -> list[dict[str, Any]]:
     analyzer = _presidio_analyzer()
     if analyzer is not None:
         # Preserve offsets without letting generated redaction labels influence NER.
-        analyzer_text = text.replace('[REDACTED]', ' ' * len('[REDACTED]'))
+        analyzer_text = _PLACEHOLDER.sub(lambda match: ' ' * len(match.group()), text)
+        analyzer_text = analyzer_text.replace('[REDACTED]', ' ' * len('[REDACTED]'))
         for item in analyzer.analyze(text=analyzer_text, language='en'):
             if item.score < 0.5 or item.entity_type in _PRESIDIO_IGNORED:
                 continue
@@ -221,6 +239,24 @@ def detect_sensitive_entities(text: str) -> list[dict[str, Any]]:
         ):
             continue
         selected.append(candidate)
+
+    for item in list(selected):
+        value = text[item['start_position']:item['end_position']]
+        if len(value.strip()) < 4:
+            continue
+        pattern = re.compile(
+            (r'(?<!\w)' if value[0].isalnum() else '')
+            + re.escape(value)
+            + (r'(?!\w)' if value[-1].isalnum() else ''),
+            re.I,
+        )
+        for match in pattern.finditer(text):
+            start, end = match.span()
+            if any(start < current['end_position'] and end > current['start_position'] for current in selected):
+                continue
+            duplicate = dict(item)
+            duplicate['start_position'], duplicate['end_position'] = start, end
+            selected.append(duplicate)
 
     selected.sort(key=lambda item: (item['start_position'], item['end_position'], item['entity_type']))
     counters: dict[str, int] = {}

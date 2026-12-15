@@ -148,7 +148,12 @@ describe('AI privacy page', () => {
   it('does not offer protected download when verification did not pass', async () => {
     vi.mocked(aiApi.upload).mockResolvedValue({ data: { document: mockDocument, job: completedJob } } as never);
     vi.mocked(aiApi.startJob).mockResolvedValue({ data: completedJob } as never);
-    vi.mocked(aiApi.report).mockResolvedValue({ data: mockReport('FAILED') } as never);
+    vi.mocked(aiApi.report).mockResolvedValue({ data: {
+      ...mockReport('FAILED'),
+      remaining_sensitive_entities: ['SALARY'],
+      protection_decisions: [{ finding_id: 'one', entity_type: 'EMAIL', action: 'pseudonymize', replacement: '[EMAIL_001]' }],
+      verification: { verification_explanation: 'Residual sensitive information remains.', failed_checks: ['INDEPENDENT_SENSITIVE_DATA_REMAINS'] },
+    } } as never);
 
     render(React.createElement(MemoryRouter, null, React.createElement(AIProcessingPage)));
     fireEvent.change(screen.getByLabelText(/Select a TXT, PDF/i), {
@@ -157,6 +162,9 @@ describe('AI privacy page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Analyze and Protect' }));
 
     await screen.findByText('Verification:');
+    expect(screen.getByText('Residual sensitive categories: SALARY')).toBeInTheDocument();
+    expect(screen.getByText(/Release is blocked because protection verification did not pass/)).toBeInTheDocument();
+    expect(screen.getByText('Protection actions recorded:')).toHaveTextContent('1');
     expect(screen.queryByRole('button', { name: 'Download protected document' })).not.toBeInTheDocument();
     await waitFor(() => expect(aiApi.report).toHaveBeenCalled());
   });

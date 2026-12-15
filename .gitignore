@@ -26,6 +26,7 @@ __pycache__/
 *.so
 .Python
 venv/
+.venv-mac/
 env/
 ENV/
 *.egg-info/

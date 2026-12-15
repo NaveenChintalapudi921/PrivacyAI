@@ -386,6 +386,7 @@ export function AIProcessingPage() {
                 <h3 className="flex items-center gap-2 font-semibold text-slate-100"><FileText className="h-4 w-4 text-blue-400" />Processing report</h3>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <p className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 text-xs">Entities detected: <strong className="mt-2 block text-xl font-semibold text-slate-100">{report.total_detected_entities}</strong></p>
+                  <p className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 text-xs">Protection actions recorded: <strong className="mt-2 block text-xl font-semibold text-slate-100">{report.protection_decisions?.length ?? 'Not reported'}</strong></p>
                   <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-xs">Risk: <strong className="mt-2 block text-xl font-semibold text-amber-200">{report.risk_score}/100 ({report.risk_band || report.risk_level})</strong></p>
                   <p className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 text-xs">Verification: <strong className={`mt-2 block text-base ${report.verification_status === 'PASSED' ? 'text-emerald-300' : 'text-amber-300'}`}>{report.verification_status}</strong></p>
                   <p className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 text-xs">Release status: <strong className="mt-2 block text-base text-slate-100">{report.release_status || 'Not reported'}</strong></p>
@@ -459,6 +460,10 @@ export function AIProcessingPage() {
                   <div className="rounded border border-slate-700 bg-slate-900 p-3">
                     <h4 className="flex items-center gap-2 font-medium text-slate-100"><CheckCircle2 className="h-4 w-4 text-blue-400" />Independent privacy verification</h4>
                     <p className="mt-1 text-xs text-slate-400">{report.verification.verification_explanation}</p>
+                    <p className="mt-1 text-xs text-slate-400">Residual sensitive categories: {report.remaining_sensitive_entities.length ? report.remaining_sensitive_entities.join(', ') : 'None recorded'}</p>
+                    {report.verification_status !== 'PASSED' && (
+                      <p className="mt-1 text-xs text-rose-300">Release is blocked because protection verification did not pass. Correct the document and process it again.</p>
+                    )}
                     <p className="mt-1 text-xs text-slate-400">
                       Residual risk: {report.residual_risk_score === undefined ? 'Not reported' : `${report.residual_risk_score}/100 (${report.residual_risk_level || 'Not reported'})`}
                     </p>

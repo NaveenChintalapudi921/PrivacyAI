@@ -586,6 +586,18 @@ def download_document(request, document_id):
         return Response({'error_code': 'DOCUMENT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
     except PrivateStorageError:
         return Response({'error_code': 'STORAGE_UNAVAILABLE'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+    from .services.residual import inspect_residual_types
+    try:
+        residual_types = inspect_residual_types(protected_content.decode('utf-8'))
+    except UnicodeDecodeError:
+        residual_types = {'INVALID_PROTECTED_OUTPUT'}
+    if residual_types:
+        from apps.enterprise.services import append_audit_for_user
+        append_audit_for_user(
+            request.user, organization, 'DOCUMENT_RELEASE_BLOCKED',
+            f'document:{document.id}', 'VERIFICATION_FAILED',
+        )
+        return Response({'error_code': 'VERIFICATION_FAILED'}, status=status.HTTP_409_CONFLICT)
     response = HttpResponse(protected_content, content_type='text/plain')
     response['Content-Disposition'] = 'attachment; filename="protected.txt"'
     return response
