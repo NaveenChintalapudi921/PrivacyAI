@@ -1,0 +1,51 @@
+# Root .gitignore
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Node
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Database
+db.sqlite3
+*.sqlite3
+*.db
+postgres_data/
+private_media/
+
+# Docker
+.dockerignore
+
+# Misc
+*.log
+.AppleDouble
+.LSOverride
+*.sublime-project
+*.sublime-workspace

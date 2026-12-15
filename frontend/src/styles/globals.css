@@ -1,0 +1,107 @@
+@config "../../tailwind.config.js";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply m-0 bg-slate-900 text-slate-50 font-sans antialiased;
+  min-width: 320px;
+}
+
+@layer base {
+  a {
+    @apply text-blue-400 no-underline transition-colors hover:text-blue-300;
+  }
+
+  button, input, select, textarea {
+    @apply transition-colors;
+  }
+
+  button:disabled {
+    @apply cursor-not-allowed opacity-50;
+  }
+
+  :focus-visible {
+    @apply outline outline-2 outline-offset-4 outline-blue-400;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select, textarea {
+    @apply rounded-lg border border-slate-700 bg-slate-900 text-slate-100 placeholder:text-slate-500;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select {
+    min-height: 42px;
+  }
+
+  input[type="checkbox"] {
+    @apply h-4 w-4 accent-blue-500;
+  }
+
+  input:focus, select:focus, textarea:focus {
+    @apply border-blue-500;
+  }
+
+  ::selection {
+    @apply bg-blue-500/30 text-white;
+  }
+}
+
+@layer components {
+  .surface {
+    @apply rounded-xl border border-slate-700 bg-slate-800 shadow-sm;
+  }
+
+  .page-content {
+    @apply space-y-6 px-4 py-6 sm:px-6 lg:px-8;
+  }
+
+  .enterprise-content > section,
+  .enterprise-content > div > section,
+  .enterprise-content > div > form,
+  .enterprise-content > div > article {
+    @apply rounded-xl;
+  }
+
+  .enterprise-content button:not([role="tab"]) {
+    @apply min-h-10 rounded-lg font-medium transition-colors;
+  }
+
+  .enterprise-content button:not(:disabled):hover {
+    filter: brightness(1.12);
+  }
+
+  .enterprise-content article {
+    @apply break-words shadow-sm;
+  }
+
+  .enterprise-content input, .enterprise-content select, .enterprise-content textarea {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .enterprise-content [role="tablist"] {
+    @apply flex-nowrap gap-1 overflow-x-auto border-b border-slate-700 pb-1;
+  }
+
+  .enterprise-content [role="tab"] {
+    @apply shrink-0 rounded-lg border-0 bg-transparent px-4 py-3 text-slate-400;
+  }
+
+  .enterprise-content [role="tab"][aria-selected="true"] {
+    @apply bg-blue-500/10 text-blue-300;
+    box-shadow: inset 0 -2px 0 #3b82f6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

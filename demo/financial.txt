@@ -1,0 +1,8 @@
+PRIVACYSHIELD AI DEMO - SYNTHETIC DATA ONLY
+
+Fictional finance test record
+Account number: 123456789012
+Tax ID: 12-3456789
+Reference: FIN-TEST-1001
+
+All values are invented test strings and are not valid customer records.

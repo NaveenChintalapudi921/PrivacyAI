@@ -1,0 +1,12 @@
+PRIVACYSHIELD AI DEMO - SYNTHETIC DATA ONLY
+
+Employee record
+Employee: Jordan Taylor
+Email: jordan.taylor@example.test
+Phone: 5558675309
+Employee ID: EMP-1001
+Department: Research Department
+Job title: Privacy Analyst
+Project: Project Northstar
+
+This fictional employee record is not connected to any organization.

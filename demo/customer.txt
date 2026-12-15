@@ -1,0 +1,11 @@
+PRIVACYSHIELD AI DEMO - SYNTHETIC DATA ONLY
+
+Customer profile
+Name: Alex Morgan
+Contact: Alex Morgan
+Email: alex.morgan@example.test
+Phone: 9876543210
+Customer ID: CUST-TEST-1001
+Bank account: 123456789012
+
+This fictional profile exists only to demonstrate local document protection.

@@ -1,0 +1,171 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: privacyshield_postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME:-privacyshield_ai}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the private root .env file}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - data-network
+
+  valkey:
+    image: valkey/valkey:9.2.2-alpine
+    container_name: privacyshield_valkey
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?Set VALKEY_PASSWORD in the private root .env file}
+    command:
+      - sh
+      - -c
+      - exec valkey-server --appendonly yes --requirepass "$$VALKEY_PASSWORD"
+    volumes:
+      - valkey_data:/data
+    restart: unless-stopped
+    networks:
+      - data-network
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$VALKEY_PASSWORD valkey-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: ../infrastructure/docker/Dockerfile.backend
+    container_name: privacyshield_backend
+    command: >
+      sh -c "
+        python manage.py migrate &&
+        gunicorn --bind 0.0.0.0:8000 --workers 2 config.wsgi:application
+      "
+    environment:
+      DEBUG: ${DEBUG:?Set DEBUG explicitly in the private root .env file}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in the private root .env file}
+      DB_ENGINE: django.db.backends.postgresql
+      DB_NAME: ${DB_NAME:-privacyshield_ai}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the private root .env file}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      CELERY_BROKER_URL: redis://:${VALKEY_PASSWORD:?Set VALKEY_PASSWORD in the private root .env file}@valkey:6379/0
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      PRIVATE_MEDIA_ROOT: /app/private_media
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    volumes:
+      - ./backend/private_media:/app/private_media
+    networks:
+      - privacyshield-network
+      - data-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/database/', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: ../infrastructure/docker/Dockerfile.backend
+    container_name: privacyshield_worker
+    command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "--concurrency=2", "--prefetch-multiplier=1"]
+    environment:
+      DEBUG: ${DEBUG:?Set DEBUG explicitly in the private root .env file}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in the private root .env file}
+      DB_ENGINE: django.db.backends.postgresql
+      DB_NAME: ${DB_NAME:-privacyshield_ai}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the private root .env file}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      CELERY_BROKER_URL: redis://:${VALKEY_PASSWORD:?Set VALKEY_PASSWORD in the private root .env file}@valkey:6379/0
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0}
+      PRIVATE_MEDIA_ROOT: /app/private_media
+    volumes:
+      - ./backend/private_media:/app/private_media
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    networks:
+      - data-network
+    stop_grace_period: 2m
+
+  scheduler:
+    build:
+      context: ./backend
+      dockerfile: ../infrastructure/docker/Dockerfile.backend
+    container_name: privacyshield_scheduler
+    command: ["celery", "-A", "config", "beat", "--loglevel=INFO"]
+    environment:
+      DEBUG: ${DEBUG:?Set DEBUG explicitly in the private root .env file}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in the private root .env file}
+      DB_ENGINE: django.db.backends.postgresql
+      DB_NAME: ${DB_NAME:-privacyshield_ai}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the private root .env file}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      CELERY_BROKER_URL: redis://:${VALKEY_PASSWORD:?Set VALKEY_PASSWORD in the private root .env file}@valkey:6379/0
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    networks:
+      - data-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../infrastructure/docker/Dockerfile.frontend
+      args:
+        VITE_API_BASE_URL: /api/v1
+    container_name: privacyshield_frontend
+    ports:
+      - "127.0.0.1:5173:8080"
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - privacyshield-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  postgres_data:
+    driver: local
+  valkey_data:
+    driver: local
+
+networks:
+  privacyshield-network:
+    driver: bridge
+  data-network:
+    driver: bridge
+    internal: true

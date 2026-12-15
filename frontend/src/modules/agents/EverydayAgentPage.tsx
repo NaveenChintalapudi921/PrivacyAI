@@ -1,0 +1,358 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
+import { ArrowRight, Bot, Briefcase, Check, Clock3, FileCheck2, FileText, Headphones, History, Landmark, Play, Scale, ShieldCheck, UploadCloud, type LucideIcon } from 'lucide-react';
+import { PageContainer, PageHeader } from '@components/layout/PageLayout';
+import { Button } from '@components/ui/button';
+import { EmptyState } from '@components/shared/EmptyState';
+import { ErrorState } from '@components/shared/ErrorState';
+import { LoadingSpinner } from '@components/shared/LoadingSpinner';
+import { useCurrentUser } from '@hooks/useAuth';
+import { agentApi } from '@services/api/agentApi';
+import { aiApi } from '@services/api/aiApi';
+import { enterpriseApi } from '@services/api/enterpriseApi';
+import { setActiveOrganization, useActiveOrganization } from '@services/organization';
+import type { AgentExecution } from '../../types/agents';
+
+const icons: Record<string, LucideIcon> = {
+  'default-hr-assistant': Briefcase, 'default-customer-support': Headphones,
+  'default-finance-assistant': Landmark, 'default-legal-document': Scale,
+  'default-privacy-guardian': ShieldCheck,
+};
+const finished = ['COMPLETED', 'BLOCKED', 'FAILED', 'CANCELLED'];
+const stepNames: Record<string, string> = {
+  AUTHENTICATE_AUTHORIZE: 'Identity and permission checks',
+  DETECT_CLASSIFY_RISK: 'Sensitive data inspection', ASSESS_RISK: 'Privacy risk assessment',
+  EVALUATE_POLICY: 'Policy evaluation', PROTECT: 'Data protection',
+  VERIFY_OUTBOUND: 'Protected data verification', FORWARD: 'Local model processing',
+  FINALIZE: 'Execution recorded',
+};
+const denialReasons: Record<string, string> = {
+  AGENT_AUTHENTICATION_FAILED: 'The agent identity could not be verified. Ask an organization administrator to check its status and credential.',
+  AGENT_IDENTITY_REVOKED: 'The agent was disabled or its identity changed. Choose an active agent and start a new task.',
+  USER_AUTHORIZATION_DENIED: 'Your active organization membership does not permit this operation.',
+  ORGANIZATION_ACCESS_DENIED: 'You do not have the required active membership in this organization.',
+  RESOURCE_ACCESS_DENIED: 'This document is not accessible to you in the active organization.',
+  DOCUMENT_NOT_FOUND: 'This document is not accessible to you in the active organization.',
+  DOCUMENT_REFERENCE_INVALID: 'The original private file could not be found or its reference is invalid. Upload the document again; legacy local files require an administrator-approved migration.',
+  STORAGE_UNAVAILABLE: 'Private document storage could not be reached or is not configured correctly. No document was released.',
+  AGENT_SCOPE_DENIED: 'This agent is not permitted to perform the selected operation with these inputs.',
+  DEFAULT_TASK_UNSUPPORTED: 'The selected task is not supported by this agent. Choose one of its available tasks.',
+  AGENT_POLICY_UNAVAILABLE: 'No agent policy is configured for this organization. Ask an authorized administrator to review its policies.',
+  AGENT_POLICY_DENIED: 'The organization agent policy does not permit this request.',
+  ENTERPRISE_POLICY_DENIED: 'An organization privacy policy blocks this request. Review the policy with your privacy team.',
+  CLASSIFICATION_DENIED: 'This agent is not permitted to process the document classification.',
+  OUTBOUND_VERIFICATION_FAILED: 'Protection verification failed. Sensitive content may remain, so the gateway did not release this result.',
+  RESPONSE_VERIFICATION_FAILED: 'The model response failed privacy verification and was not released.',
+};
+
+function executionDecision(execution: AgentExecution) {
+  return execution.decision === 'DENY' && !execution.error_code &&
+    !finished.includes(execution.state) && execution.state !== 'WAITING_FOR_APPROVAL'
+    ? 'Decision pending'
+    : execution.decision.replace(/_/g, ' ');
+}
+
+function describeError(error: unknown) {
+  if (isAxiosError<{ error_code?: unknown }>(error)) {
+    const code = error.response?.data?.error_code;
+    if (typeof code === 'string' && denialReasons[code]) return denialReasons[code];
+    if (error.response?.status === 403) return 'This action is not permitted for your organization membership.';
+    if (error.response?.status === 404) return 'The selected agent or document is not available in this organization.';
+    if (error.response?.status === 409) return 'The request conflicts with existing setup or task state. Contact an administrator if this persists.';
+    if (error.response?.status === 429) return 'Too many requests. Wait a moment and try again.';
+    if (error.response?.status === 400) return 'The gateway rejected this task. Choose an available task and try again.';
+    if (!error.response) return 'The backend could not be reached. Check the connection and try again.';
+  }
+  return 'The request could not be completed. No unverified result was released.';
+}
+
+function executionMessage(execution: AgentExecution) {
+  if (execution.error_code === 'PROVIDER_UNAVAILABLE' || execution.error_code === 'PROVIDER_TIMEOUT') return 'The local AI model is unavailable or timed out. No cloud provider was used. Try an inspection task.';
+  if (denialReasons[execution.error_code]) return denialReasons[execution.error_code];
+  if (execution.state === 'WAITING_FOR_APPROVAL') {
+    if (execution.approval?.expires_at && Date.parse(execution.approval.expires_at) <= Date.now()) return 'This approval has expired. Start a new task and ask a different authorized reviewer to review the new request.';
+    if (execution.approval?.status === 'APPROVED') return 'An independent reviewer approved this task. Resume it to rerun the gateway checks and continue processing.';
+    return 'A different authorized reviewer must approve this request before you can resume it.';
+  }
+  if (execution.state === 'BLOCKED') return 'The gateway blocked this request. Review the policy and security details below.';
+  if (execution.state === 'FAILED') return 'The task failed; no unverified model response was released.';
+  if (execution.state === 'CANCELLED') return 'This task was cancelled.';
+  if (execution.state === 'COMPLETED' && execution.operation === 'INSPECT') return 'Privacy inspection finished. This is a deterministic result, not an AI-generated summary.';
+  if (execution.state === 'COMPLETED') return 'The gateway completed this local AI task.';
+  return 'The gateway is processing this task. Only recorded steps appear below.';
+}
+
+function statusStyle(state: string) {
+  if (state === 'COMPLETED') return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200';
+  if (state === 'BLOCKED' || state === 'FAILED') return 'border-rose-500/30 bg-rose-500/10 text-rose-200';
+  if (state === 'WAITING_FOR_APPROVAL') return 'border-amber-500/30 bg-amber-500/10 text-amber-200';
+  return 'border-slate-600 bg-slate-700/40 text-slate-200';
+}
+
+export function EverydayAgentPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedExecutionId = searchParams.get('execution');
+  const queryClient = useQueryClient();
+  const user = useCurrentUser();
+  const organizations = useQuery({ queryKey: ['workspaceOrganizations'], queryFn: enterpriseApi.organizations });
+  const organizationId = useActiveOrganization();
+  const [agentId, setAgentId] = useState('');
+  const [documentId, setDocumentId] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [taskId, setTaskId] = useState('');
+  const [executionId, setExecutionId] = useState('');
+  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setAgentId(''); setDocumentId(''); setFile(null); setTaskId('');
+    setExecutionId(''); setError(''); setRequestKey(crypto.randomUUID());
+  }, [organizationId]);
+  useEffect(() => {
+    if (!file && fileInput.current) fileInput.current.value = '';
+  }, [file]);
+  useEffect(() => {
+    if (!organizations.data) return;
+    const available = organizations.data.data.results;
+    if (!available.some((org) => org.id === organizationId)) {
+      setActiveOrganization(available[0]?.id || '');
+    }
+  }, [organizations.data, organizationId]);
+
+  const validOrganization = !!organizations.data?.data.results.some((org) => org.id === organizationId);
+  const profiles = useQuery({
+    queryKey: ['defaultAgents', organizationId], queryFn: () => agentApi.provisionDefaults(organizationId),
+    enabled: validOrganization, retry: false, refetchOnWindowFocus: false, staleTime: 30_000,
+  });
+  const documents = useQuery({
+    queryKey: ['workspaceDocuments', organizationId], queryFn: () => aiApi.listOrganizationDocuments(organizationId), enabled: validOrganization,
+  });
+  const executions = useQuery({
+    queryKey: ['workspaceExecutions', organizationId], queryFn: () => agentApi.defaultExecutions(organizationId),
+    enabled: validOrganization, refetchInterval: 5000,
+  });
+  const provider = useQuery({
+    queryKey: ['gatewayProvider', organizationId], queryFn: () => agentApi.localProviderStatus(organizationId),
+    enabled: validOrganization, retry: false, staleTime: 60_000,
+  });
+  const memberships = useQuery({
+    queryKey: ['agentMemberships', organizationId], queryFn: () => enterpriseApi.memberships(organizationId),
+    enabled: validOrganization && !!user.data?.data.id, staleTime: 30_000,
+  });
+  const linkedExecution = useQuery({
+    queryKey: ['workspaceExecution', organizationId, linkedExecutionId],
+    queryFn: () => agentApi.execution(linkedExecutionId!),
+    enabled: validOrganization && !!linkedExecutionId, refetchInterval: 5000, retry: false,
+  });
+  const role = memberships.data?.data.results.find((member) => String(member.user) === String(user.data?.data.id) && member.is_active)?.role;
+  const canManage = role && ['ORGANIZATION_ADMIN', 'PRIVACY_OFFICER', 'SECURITY_ANALYST', 'READ_ONLY_AUDITOR'].includes(role);
+  const profile = profiles.data?.data.results.find((item) => item.agent.id === agentId);
+  const task = profile?.tasks.find((item) => item.id === taskId);
+  const detail = linkedExecution.data?.data;
+  const executionItems = detail
+    ? [...(executions.data?.data.results || []).filter((item) => item.id !== detail.id), detail]
+    : executions.data?.data.results || [];
+  const myExecutions = executionItems.filter((item) => String(item.requested_by_id) === String(user.data?.data.id) && item.default_task_id);
+  useEffect(() => {
+    if (detail && String(detail.requested_by_id) === String(user.data?.data.id) && detail.default_task_id) setExecutionId(detail.id);
+  }, [detail, user.data?.data.id]);
+  const execution = myExecutions.find((item) => item.id === executionId);
+  const approvalExpired = !!execution?.approval?.expires_at && Date.parse(execution.approval.expires_at) <= Date.now();
+  const errorQuery = [profiles, documents, executions].find((item) => item.isError);
+  const providerLabel = provider.data ? (provider.data.data.available ? 'Local AI available' : 'Local AI unavailable') : 'Local AI status unavailable';
+
+  const resetTask = () => {
+    setSearchParams({});
+    setDocumentId(''); setFile(null); setTaskId(''); setExecutionId(''); setError('');
+    setRequestKey(crypto.randomUUID());
+  };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!profile || profile.agent.status !== 'ACTIVE' || !task || (!documentId && !file) || busy) return;
+    setBusy(true); setError('');
+    try {
+      let selectedDocument = documentId;
+      if (file) {
+        const upload = await aiApi.upload(file, undefined, organizationId);
+        if (localStorage.getItem('organizationId') !== organizationId) {
+          setError('The active organization changed. Select the document and task again.');
+          return;
+        }
+        selectedDocument = upload.data.document.id;
+        setDocumentId(selectedDocument);
+        setFile(null);
+        await queryClient.invalidateQueries({ queryKey: ['workspaceDocuments', organizationId] });
+      }
+      if (localStorage.getItem('organizationId') !== organizationId) {
+        setError('The active organization changed. Select the document and task again.');
+        return;
+      }
+      const result = await agentApi.executeDefault(organizationId, profile.agent.id, selectedDocument, task.id, requestKey);
+      if (localStorage.getItem('organizationId') !== organizationId) {
+        setError('The active organization changed. Check the original organization for the task result.');
+        return;
+      }
+      setExecutionId(result.data.id);
+      setRequestKey(crypto.randomUUID());
+      await queryClient.invalidateQueries({ queryKey: ['workspaceExecutions', organizationId] });
+    } catch (caught) {
+      setError(describeError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const action = async (kind: 'cancel' | 'resume') => {
+    if (!execution) return;
+    setBusy(true); setError('');
+    try {
+      await agentApi.defaultAction(organizationId, execution.id, kind);
+      await queryClient.invalidateQueries({ queryKey: ['workspaceExecutions', organizationId] });
+      await queryClient.invalidateQueries({ queryKey: ['workspaceExecution', organizationId] });
+    } catch (caught) {
+      setError(describeError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (organizations.isLoading) return <PageContainer><LoadingSpinner text="Loading your workspace..." /></PageContainer>;
+  if (organizations.isError) return <PageContainer><ErrorState message="Organizations could not be loaded." retry={() => void organizations.refetch()} /></PageContainer>;
+  if (!organizations.data?.data.results.length) return <PageContainer><PageHeader title="Your AI agents are ready to help." subtitle="Start with an organization to use protected document tasks." /><div className="page-content"><EmptyState title="Start with an organization" description="Create an organization or accept an invitation to use scoped agents and documents." /><Link className="text-blue-300" to="/enterprise?tab=Members">Create or join an organization</Link></div></PageContainer>;
+
+  return <PageContainer>
+    <PageHeader title="Agent Workspace" subtitle="Turn a private document into a privacy assessment or a protected summary. One guided task at a time." />
+    <div className="page-content space-y-7">
+      <section className="rounded-2xl border border-blue-500/20 bg-gradient-to-br from-blue-500/10 to-slate-800 p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex gap-3"><div className="rounded-xl bg-blue-500/15 p-3"><ShieldCheck aria-hidden="true" className="h-6 w-6 text-blue-300" /></div><div><h2 className="font-semibold">Your documents. Your organization. Protected.</h2><p className="mt-1 max-w-xl text-sm leading-6 text-slate-300">Every task passes through permission, policy and privacy checks. Nothing is automatically sent to a cloud AI service.</p></div></div>
+          <label className="block w-full text-xs text-slate-400 sm:w-auto">Active organization<select aria-label="Workspace organization" className="mt-2 block w-full max-w-full p-2.5 text-sm sm:max-w-[260px]" disabled={busy} value={organizationId} onChange={(event) => setActiveOrganization(event.target.value)}>{organizations.data.data.results.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}</select></label>
+        </div>
+        <ol aria-label="Task setup steps" className="mt-6 grid gap-3 border-t border-blue-500/15 pt-5 text-sm sm:grid-cols-3">
+          {['Choose your agent', 'Add a document and task', 'Review the result'].map((label, index) => <li key={label} className="flex items-center gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-blue-400/30 text-xs text-blue-200">{index + 1}</span><span className="text-slate-200">{label}</span></li>)}
+        </ol>
+      </section>
+
+      {error && <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm leading-6 text-red-200">{error}</div>}
+      {errorQuery && <ErrorState title="Workspace data unavailable" message={describeError(errorQuery.error)} retry={() => void errorQuery.refetch()} />}
+      {linkedExecution.isError && <ErrorState message="The linked task is unavailable in this organization or you do not have access." />}
+      <p className="text-sm text-slate-400">Need fictional input? <Link to="/demo-documents">Prepare your Demo Documents</Link>. Approval requests are reviewed in <Link to="/approvals">Approvals</Link>, not agent administration.</p>
+
+      <section aria-label="Available agents" className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-2"><div><h2 className="text-lg font-semibold">1. Choose your agent</h2><p className="mt-1 text-sm text-slate-400">Pick the context that best fits your document.</p></div>{profile && <a href="#agent-task" className="inline-flex items-center gap-2 text-sm">Continue to task<ArrowRight aria-hidden="true" className="h-4 w-4" /></a>}</div>
+        {profiles.isLoading && <LoadingSpinner text="Preparing your agents..." />}
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
+          {profiles.data?.data.results.map((item) => {
+            const Icon = icons[item.code] || Bot;
+            const active = item.agent.status === 'ACTIVE';
+            const selected = agentId === item.agent.id;
+            return <article key={item.agent.id} className={`flex min-w-0 flex-col rounded-2xl border p-5 transition-colors ${selected ? 'border-blue-400 bg-blue-500/10 ring-1 ring-blue-400/30' : 'border-slate-700 bg-slate-800'}`}>
+              <div className="mb-4 flex items-center justify-between"><div className={`rounded-xl p-2.5 ${selected ? 'bg-blue-500/20 text-blue-200' : 'bg-slate-900 text-slate-300'}`}><Icon aria-hidden="true" className="h-5 w-5" /></div>{selected && <span className="flex items-center gap-1 text-xs text-blue-200"><Check aria-hidden="true" className="h-3.5 w-3.5" />Selected</span>}</div>
+              <h3 className="font-semibold leading-6">{item.agent.name}</h3>
+              <p className="mb-4 mt-2 flex-1 text-sm leading-6 text-slate-400">{item.agent.description}</p>
+              <p className="mb-3 text-xs leading-5 text-slate-400">{!active ? `Not available: ${item.agent.status.replace(/_/g, ' ')}` : item.tasks.length ? `${item.tasks.length} permitted document tasks` : 'No permitted tasks; ask an administrator to review policies'}</p>
+              <Button type="button" aria-label={`Use ${item.agent.name}`} aria-pressed={selected} className={`w-full ${selected ? 'bg-blue-600 text-white' : 'border-slate-600 bg-slate-700/50 text-slate-100'}`} disabled={!active || !item.tasks.length || busy} onClick={() => { resetTask(); setAgentId(item.agent.id); }}>{selected ? 'Agent selected' : 'Use Agent'}</Button>
+            </article>;
+          })}
+        </div>
+      </section>
+
+      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-3">
+        <section id="agent-task" className="surface min-w-0 scroll-mt-24 overflow-hidden lg:col-span-2" aria-label="Agent task workspace">
+          <div className="border-b border-slate-700 px-5 py-5 sm:px-6"><p className="text-xs font-medium uppercase tracking-wider text-blue-300">Task setup</p><h2 className="mt-1 text-lg font-semibold">{profile ? `2. Work with ${profile.agent.name}` : '2. Add your document and task'}</h2><p className="mt-2 text-sm leading-6 text-slate-400">{profile ? 'Use a private upload you own, or attach a new document below.' : 'Choose an agent above to unlock these controls.'}</p></div>
+          <form onSubmit={(event) => void submit(event)} className="space-y-6 p-5 sm:p-6">
+            <div className="space-y-2">
+              <label htmlFor="agent-document" className="block text-sm font-medium">1. Choose an uploaded document</label>
+              <select id="agent-document" className="block w-full min-w-0 p-3 text-sm disabled:opacity-50" disabled={!profile || busy} value={documentId} onChange={(event) => { setDocumentId(event.target.value); setFile(null); setRequestKey(crypto.randomUUID()); }}><option value="">Select a private document</option>{documents.data?.data.results.map((document) => <option key={document.id} value={document.id}>{document.original_filename} · {document.file_type}</option>)}</select>
+              <p className="text-xs leading-5 text-slate-400">Only your authorized documents in this organization are listed.</p>
+            </div>
+            <div className={`rounded-xl border border-dashed p-4 sm:p-5 ${file ? 'border-blue-400/50 bg-blue-500/5' : 'border-slate-600 bg-slate-900/40'}`}>
+              <div className="mb-3 flex items-start gap-3"><UploadCloud aria-hidden="true" className="mt-1 h-5 w-5 shrink-0 text-blue-300" /><div><label htmlFor="agent-upload" className="block text-sm font-medium">Or attach a new document</label><p className="mt-1 text-xs leading-5 text-slate-400">TXT, PDF, DOCX or CSV. Uploaded privately when you run the task.</p></div></div>
+              <input id="agent-upload" ref={fileInput} type="file" accept=".txt,.pdf,.docx,.csv" className="block w-full min-w-0 text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-500/15 file:px-3 file:py-2 file:text-sm file:text-blue-200 disabled:opacity-50" disabled={!profile || busy} onChange={(event) => { setFile(event.target.files?.[0] || null); setDocumentId(''); setRequestKey(crypto.randomUUID()); }} />
+              {file && <p className="mt-3 break-all text-xs text-blue-200">{file.name} will be uploaded to private storage when you run the task.</p>}
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="agent-task-choice" className="block text-sm font-medium">2. Choose a task</label>
+              <select id="agent-task-choice" className="block w-full min-w-0 p-3 text-sm disabled:opacity-50" value={taskId} disabled={!profile || busy} onChange={(event) => { setTaskId(event.target.value); setRequestKey(crypto.randomUUID()); }}><option value="">Select what you want to do</option>{profile?.tasks.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}</option>)}</select>
+            </div>
+            {task && <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-4 text-sm"><h3 className="font-medium text-blue-100">{task.name}</h3><p className="mt-2 leading-6 text-slate-300">{task.description}</p><p className="mt-2 text-xs leading-5 text-slate-400">Supported files: {task.document_types.join(', ')}. {task.provider_requirement === 'none' ? 'Deterministic inspection. No model is called.' : 'Uses the configured local AI model after privacy verification.'}</p></div>}
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-700 pt-5"><p className="max-w-sm text-xs leading-5 text-slate-400">Permissions and privacy checks run before any result is released. Sensitive tasks may pause for independent approval.</p><Button className="w-full bg-blue-600 text-white sm:w-auto" disabled={busy || !profile || profile.agent.status !== 'ACTIVE' || !task || (!documentId && !file)}><Play aria-hidden="true" className="h-4 w-4" />{busy ? 'Submitting...' : 'Run Agent'}</Button></div>
+          </form>
+        </section>
+
+        <div className="min-w-0 space-y-5">
+          <aside className="surface overflow-hidden" aria-label="Task history">
+            <div id="execution-history" className="border-b border-slate-700 p-5"><h2 className="flex items-center gap-2 font-semibold"><History aria-hidden="true" className="h-4 w-4 text-blue-300" />Your recent tasks</h2><p className="mt-2 text-xs leading-5 text-slate-400">Select a task to see its result below. Latest 100 authorized records, filtered to your tasks.</p></div>
+            <div className="max-h-[420px] space-y-2 overflow-y-auto p-3">
+              {executions.isLoading && <LoadingSpinner text="Loading history..." />}
+              {executions.data && !myExecutions.length && <div className="px-2 py-6 text-center"><Clock3 aria-hidden="true" className="mx-auto mb-3 h-6 w-6 text-slate-500" /><p className="text-sm text-slate-300">No tasks yet.</p><p className="mt-2 text-xs leading-5 text-slate-400">Your first task will appear here after you run it.</p></div>}
+              {myExecutions.map((item) => {
+                const name = profiles.data?.data.results.find((entry) => entry.agent.id === item.agent_id)?.agent.name || 'Agent';
+                const taskName = profiles.data?.data.results.flatMap((entry) => entry.tasks).find((entry) => entry.id === item.default_task_id)?.name || item.operation;
+                return <button key={item.id} type="button" aria-pressed={executionId === item.id} disabled={busy} onClick={() => { setExecutionId(item.id); setError(''); }} className={`block w-full rounded-xl border p-3 text-left transition-colors ${executionId === item.id ? 'border-blue-400/50 bg-blue-500/10' : 'border-transparent hover:border-slate-600 hover:bg-slate-900/50'}`}>
+                  <span className="block text-sm font-medium text-slate-200">{name} · {taskName}</span><span className={`mt-2 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${statusStyle(item.state)}`}>{item.state.replace(/_/g, ' ')}</span><span className="mt-2 block text-xs text-slate-400">{new Date(item.created_at).toLocaleString()}</span>
+                </button>;
+              })}
+            </div>
+          </aside>
+          <section className="rounded-xl border border-slate-700 p-4 text-xs leading-5 text-slate-400">
+            <h2 className="mb-2 font-medium text-slate-200">{providerLabel}</h2>
+            {provider.data && !provider.data.data.available ? <p role="status" className="text-amber-200">Local AI is unavailable. Inspection still works without a model; ask an administrator to start Ollama and configure a local model for summaries.</p> : <p>Inspection does not need a model. Summaries use the same configured local provider across all five profiles.</p>}
+            {provider.isError && <p className="mt-2">Status could not be checked. <button type="button" className="text-blue-300 underline" onClick={() => void provider.refetch()}>Retry model status</button></p>}
+            <p className="mt-3">LOCAL_ONLY · No automatic cloud fallback</p>
+            {canManage && <Link className="mt-3 inline-block" to="/agents?tab=Command%20Center">Organization agent administration</Link>}
+          </section>
+        </div>
+      </div>
+
+      <section className="space-y-4" aria-label="Results and privacy review">
+        <div><h2 className="text-lg font-semibold">3. Review the result</h2><p className="mt-1 text-sm text-slate-400">Actual results and recorded gateway checks, not a simulated conversation.</p></div>
+        {!execution ? <div className="surface p-6 text-center sm:p-10"><FileText aria-hidden="true" className="mx-auto mb-3 h-8 w-8 text-slate-500" /><h3 className="font-medium">Your task result will appear here</h3><p className="mt-2 text-sm leading-6 text-slate-400">Run a new task or select one from Your recent tasks.</p></div> : <div className="grid min-w-0 items-start gap-5 lg:grid-cols-3">
+          <article className="surface min-w-0 overflow-hidden lg:col-span-2" aria-label="Task result">
+            <div className="space-y-4 p-5 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="mb-1 text-xs uppercase tracking-wider text-slate-400">{profiles.data?.data.results.find((item) => item.agent.id === execution.agent_id)?.agent.name || 'Agent task'}</p><h3 className="text-lg font-semibold">{execution.operation === 'INSPECT' ? 'Privacy inspection' : 'Local AI summary'}</h3></div><span className={`rounded-full border px-3 py-1 text-xs font-medium ${statusStyle(execution.state)}`}>{execution.state.replace(/_/g, ' ')} · {executionDecision(execution)}</span></div>
+              <p className={`rounded-xl border p-4 text-sm leading-6 ${statusStyle(execution.state)}`}>{executionMessage(execution)}</p>
+              {execution.approval && <section className="space-y-3 rounded-xl border border-amber-500/30 p-4">
+                <h4 className="font-semibold">{execution.approval.status === 'REJECTED' ? 'Request Rejected' : approvalExpired && execution.state === 'WAITING_FOR_APPROVAL' ? 'Approval Expired' : execution.approval.status === 'APPROVED' && execution.state === 'WAITING_FOR_APPROVAL' ? 'Approved — Ready to Resume' : execution.state === 'WAITING_FOR_APPROVAL' ? 'Human Approval Required' : `Approval: ${execution.approval.status}`}</h4>
+                {execution.state === 'WAITING_FOR_APPROVAL' && execution.approval.status === 'PENDING' && !approvalExpired && <p className="text-sm leading-6 text-slate-300">This task is paused. An authorized Privacy Officer or Organization Admin must review it before it can continue.</p>}
+                {execution.summary.approval_reasons?.map((reason) => <p key={reason} className="text-sm leading-6 text-slate-300">{reason}</p>)}
+                <p className="text-xs text-slate-400">Organization: {execution.organization_name || organizations.data.data.results.find((item) => item.id === organizationId)?.name}. Operation: {execution.operation}.</p>
+                {execution.approval.reason && <p className="whitespace-pre-wrap break-words text-sm text-slate-300">Reviewer reason: {execution.approval.reason}</p>}
+                <Link className="inline-block text-sm" to={`/approvals?request=${execution.approval.id}`}>Open Approval Request</Link>
+              </section>}
+              <dl className="grid gap-4 text-sm sm:grid-cols-2"><div className="min-w-0"><dt className="text-xs text-slate-400">Document</dt><dd className="mt-1 break-all">{execution.document_name || documents.data?.data.results.find((doc) => doc.id === execution.document_id)?.original_filename || 'Unavailable'}</dd></div><div><dt className="text-xs text-slate-400">Requested by you</dt><dd className="mt-1">{new Date(execution.created_at).toLocaleString()}</dd></div></dl>
+              {execution.summary.classification && <dl className="grid grid-cols-2 gap-3 rounded-xl bg-slate-900/60 p-4 text-sm sm:grid-cols-3"><div><dt className="text-xs text-slate-400">Classification</dt><dd className="mt-2 break-words font-medium">{execution.summary.classification}</dd></div><div><dt className="text-xs text-slate-400">Privacy risk</dt><dd className="mt-2 font-medium">{execution.summary.risk?.risk_score ?? 'Not reported'}</dd></div><div><dt className="text-xs text-slate-400">Verification</dt><dd className="mt-2 break-words font-medium">{execution.summary.verification_status || 'Not reported'}</dd></div></dl>}
+              {execution.summary.residual_risk_score !== undefined && <p className="text-xs leading-5 text-slate-400">Residual risk: {execution.summary.residual_risk_score}. This is not a guarantee of anonymity.</p>}
+              {execution.summary.protection_actions && <p className="text-sm leading-6"><span className="text-slate-400">Protection: </span>{execution.summary.protection_actions.map((item) => item.replace(/_/g, ' ')).join(', ') || 'No transformation required'}</p>}
+              {execution.summary.policy_evaluation && <div className="rounded-xl border border-slate-700 p-4"><h4 className="text-sm font-medium">Policy decision</h4><p className="mt-2 text-sm leading-6 text-slate-400">{execution.summary.policy_evaluation.explanations.join(' ')}</p></div>}
+              {execution.summary.findings?.length ? <div><h4 className="mb-3 text-sm font-medium">Sensitive information found</h4><ul className="grid gap-2 sm:grid-cols-2">{execution.summary.findings.map((finding) => <li className="min-w-0 rounded-lg bg-slate-900/60 p-3 text-xs" key={`${finding.entity_type}-${finding.safe_reference}`}><span className="font-medium text-slate-200">{finding.entity_type.replace(/_/g, ' ')}</span><span className="mt-1 block break-all font-mono text-slate-400">{finding.safe_reference}</span></li>)}</ul></div> : null}
+              {execution.approval && <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-sm">Approval: {execution.approval.status}{execution.approval.reviewer_id ? ` · Reviewer ID: ${execution.approval.reviewer_id}` : ''}{execution.approval.expires_at && <span className="mt-2 block text-xs text-slate-400">Expires: {new Date(execution.approval.expires_at).toLocaleString()}</span>}</p>}
+              {execution.response_text && <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4"><h4 className="font-medium text-emerald-200">Verified local model response</h4><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-slate-200">{execution.response_text}</p></div>}
+              <p className="text-xs leading-5 text-slate-400">{execution.operation === 'INSPECT' ? 'No model used. ' : `Provider: ${execution.provider}. `}Result: {execution.response_text ? 'Verified response available' : execution.state === 'COMPLETED' && execution.operation === 'INSPECT' ? 'Privacy report available' : 'No model response available'}</p>
+              <p className="text-xs leading-5 text-slate-400">Gateway inspection does not create a downloadable file. Use Privacy Studio for a separately verified and released protected document.</p>
+              {execution.error_code && <details className="rounded-lg bg-slate-900/60 p-3 text-xs text-slate-400"><summary className="cursor-pointer">Technical details</summary><p className="mt-2 break-all font-mono">{execution.error_code}</p></details>}
+            </div>
+            <div className="flex flex-wrap items-center gap-3 border-t border-slate-700 px-5 py-4 text-sm sm:px-6">
+              {execution.state === 'WAITING_FOR_APPROVAL' && execution.approval?.status === 'APPROVED' && <Button type="button" className="bg-blue-600 text-white" disabled={busy || approvalExpired} onClick={() => void action('resume')}>Resume approved task</Button>}
+              {!finished.includes(execution.state) && <Button type="button" className="border-slate-600 text-slate-300" disabled={busy} onClick={() => void action('cancel')}>Cancel task</Button>}
+              {(finished.includes(execution.state) || approvalExpired) && <Button type="button" className="border-slate-600 text-slate-200" disabled={busy} onClick={resetTask}>Start a new task</Button>}
+              <Link className="inline-flex items-center gap-2" to="/ai-processing">Open Privacy Studio<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+            </div>
+          </article>
+          <aside className="surface min-w-0 p-5" aria-label="Privacy protection status">
+            <h3 className="flex items-center gap-2 font-semibold"><FileCheck2 aria-hidden="true" className="h-5 w-5 text-blue-300" />Privacy protection</h3>
+            <p className={`mt-4 rounded-lg border p-3 text-xs leading-5 ${statusStyle(execution.state)}`}>{execution.state.replace(/_/g, ' ')} · {executionDecision(execution)}</p>
+            {execution.error_code && <p role="status" className="mt-3 text-sm leading-6 text-amber-200">{executionMessage(execution)}</p>}
+            <ol className="mt-5 space-y-4 border-l border-slate-600 pl-4">{execution.messages.map((message) => <li key={message.id} className="text-sm"><p className="leading-6 text-slate-200">{stepNames[message.task_type] || message.task_type.replace(/_/g, ' ')}</p><p className="mt-1 text-[11px] leading-5 text-slate-400">{message.status.replace(/_/g, ' ')}</p></li>)}</ol>
+            {!execution.messages.length && <p className="mt-4 text-sm text-slate-400">No gateway steps recorded yet.</p>}
+            <p className="mt-5 text-xs leading-5 text-slate-500">Only backend-recorded steps are shown. Stage entries are not individual pass/fail results.</p>
+          </aside>
+        </div>}
+      </section>
+      <p className="text-xs leading-5 text-slate-500">All five profiles share the privacy engine and local provider; they are not five independent models. Task history is saved, but conversation threads are not supported.</p>
+    </div>
+  </PageContainer>;
+}
