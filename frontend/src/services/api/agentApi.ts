@@ -23,10 +23,14 @@ export const agentApi = {
     apiClient.get<{ available: boolean; error: string | null }>('/privacy-gateway/provider-status/', { headers: { 'X-Organization-ID': organizationId } }),
   defaultExecutions: (organizationId: string) =>
     apiClient.get<{ results: AgentExecution[] }>('/agent-executions/', { headers: { 'X-Organization-ID': organizationId } }),
-  executeDefault: (organizationId: string, agentId: string, documentId: string, taskId: string, idempotencyKey: string) =>
-    apiClient.post<AgentExecution>(`/default-agents/${agentId}/execute/`, {
-      document_id: documentId, task_id: taskId, idempotency_key: idempotencyKey,
-    }, { headers: { 'X-Organization-ID': organizationId } }),
+  executeDefault: (organizationId: string, agentId: string, documentIdOrIds: string | string[], taskId: string, idempotencyKey: string) => {
+    const docPayload = Array.isArray(documentIdOrIds)
+      ? (documentIdOrIds.length > 1 ? { document_ids: documentIdOrIds } : { document_id: documentIdOrIds[0] })
+      : { document_id: documentIdOrIds };
+    return apiClient.post<AgentExecution>(`/default-agents/${agentId}/execute/`, {
+      ...docPayload, task_id: taskId, idempotency_key: idempotencyKey,
+    }, { headers: { 'X-Organization-ID': organizationId } });
+  },
   defaultAction: (organizationId: string, executionId: string, action: 'cancel' | 'resume' | 'retry') =>
     apiClient.post<AgentExecution>(`/default-executions/${executionId}/${action}/`, {}, { headers: { 'X-Organization-ID': organizationId } }),
   policies: () => apiClient.get<{ results: AgentPolicy[] }>('/agent-policies/'),

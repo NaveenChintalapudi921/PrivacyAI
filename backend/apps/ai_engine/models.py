@@ -75,6 +75,7 @@ class ProtectedDocument(models.Model):
         related_name='documents',
     )
     tags = models.ManyToManyField('enterprise.DocumentTag', blank=True, related_name='documents')
+    department = models.CharField(max_length=64, blank=True, default='', db_index=True)
 
     class Meta:
         indexes = [models.Index(fields=['user', 'created_at'])]

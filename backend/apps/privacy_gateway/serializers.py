@@ -77,7 +77,10 @@ class PolicySerializer(StrictSerializerMixin, serializers.ModelSerializer):
 
 class ExecutionRequest(StrictSerializerMixin, serializers.Serializer):
     agent_id = serializers.UUIDField()
-    document_id = serializers.UUIDField()
+    document_id = serializers.UUIDField(required=False)
+    document_ids = serializers.ListField(
+        child=serializers.UUIDField(), required=False, allow_empty=False,
+    )
     operation = serializers.ChoiceField(choices=OPERATIONS)
     purpose = serializers.ChoiceField(choices=PURPOSES)
     provider = serializers.ChoiceField(choices=('ollama',))
@@ -87,6 +90,19 @@ class ExecutionRequest(StrictSerializerMixin, serializers.Serializer):
     task = serializers.CharField(required=False, max_length=500, write_only=True)
 
     def validate(self, attrs):
+        doc_id = attrs.get('document_id')
+        doc_ids = attrs.get('document_ids')
+        if doc_id is None and doc_ids is None:
+            raise serializers.ValidationError({
+                'document_id': 'Provide document_id or document_ids.',
+            })
+        if doc_ids is not None:
+            deduped = list(dict.fromkeys(doc_ids))
+            if doc_id is not None and doc_id not in deduped:
+                raise serializers.ValidationError({
+                    'document_ids': 'INVALID_DOCUMENT_SELECTION: document_id must be included in document_ids.',
+                })
+            attrs['document_ids'] = deduped
         task = attrs.get('task')
         if task is not None:
             normalized = ' '.join(task.casefold().split()).rstrip('.!?')
@@ -126,7 +142,8 @@ class MessageSerializer(serializers.ModelSerializer):
 
 class ExecutionSerializer(serializers.ModelSerializer):
     agent_name = serializers.CharField(source='agent.name', read_only=True)
-    document_name = serializers.CharField(source='document.original_filename', read_only=True)
+    document_name = serializers.SerializerMethodField()
+    document_ids = serializers.SerializerMethodField()
     requester_name = serializers.CharField(source='requested_by.username', read_only=True)
     organization_name = serializers.CharField(source='organization.name', read_only=True)
     messages = MessageSerializer(many=True, read_only=True)
@@ -136,13 +153,24 @@ class ExecutionSerializer(serializers.ModelSerializer):
     class Meta:
         model = AgentExecution
         fields = (
-            'id', 'organization_id', 'agent_id', 'document_id', 'requested_by_id',
+            'id', 'organization_id', 'agent_id', 'document_id', 'document_ids', 'requested_by_id',
             'operation', 'purpose', 'default_task_id', 'provider', 'privacy_mode', 'fields', 'state',
             'decision', 'error_code', 'summary', 'response_text', 'response_expires_at', 'step_count',
             'retry_count', 'created_at', 'started_at', 'deadline_at', 'completed_at',
             'messages', 'approval',
             'agent_name', 'document_name', 'requester_name', 'organization_name',
         )
+
+    def get_document_name(self, obj) -> str:
+        if obj.document_id and obj.document:
+            return obj.document.original_filename
+        count = obj.documents.count()
+        return f'{count} documents' if count else ''
+
+    def get_document_ids(self, obj) -> list[str]:
+        if obj.document_id:
+            return [str(obj.document_id)]
+        return [str(doc_id) for doc_id in obj.documents.values_list('id', flat=True)]
 
     def get_response_text(self, obj) -> str:
         from django.utils import timezone

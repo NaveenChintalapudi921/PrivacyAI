@@ -40,7 +40,8 @@ export type AgentExecution = {
   id: string;
   organization_id: string;
   agent_id: string;
-  document_id: string;
+  document_id: string | null;
+  document_ids?: string[];
   requested_by_id: string | number;
   operation: string;
   purpose: string;
@@ -71,6 +72,7 @@ export type AgentExecution = {
     protection_actions?: string[];
     policy_evaluation?: { result: string; explanations: string[]; violations: string[] };
     approval_reasons?: string[];
+    sources?: ExecutionSource[];
   };
   messages: Array<{
     id: string; sequence: number; sender_agent_id: string; receiver_agent_id: string;
@@ -95,8 +97,14 @@ export type AgentAuditRecord = {
   timestamp: string; integrity_hash: string;
 };
 
+export type ExecutionSource = {
+  document_id: string;
+  title: string;
+  department?: string;
+};
+
 export type ExecuteAgentRequest = {
-  agent_id: string; document_id: string; operation: string; purpose: string;
+  agent_id: string; document_id?: string; document_ids?: string[]; operation: string; purpose: string;
   provider: 'ollama'; privacy_mode: 'LOCAL_ONLY'; fields: string[]; idempotency_key: string; task?: string;
 };
 

@@ -6,3 +6,5 @@ dist-ssr
 .env
 .env.local
 .env.*.local
+
+/generated/prisma

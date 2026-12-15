@@ -44,6 +44,7 @@ def demo_users(gateway):
             assert client.post('/api/v1/enterprise/invitations/accept/', body, format='json').status_code == 200
             assert OrganizationMembership.objects.filter(user=user, organization=gateway['org']).count() == 1
             clients.append((client, user))
+        OrganizationMembership.objects.filter(organization=gateway['org']).update(department='finance')
         yield clients
 
 
@@ -56,6 +57,8 @@ def test_two_user_demo_approval_resume_report_and_audit(gateway, demo_users, ope
     assert prepared.status_code == 200, prepared.data
     assert len(prepared.data['results']) == 5
     document = ProtectedDocument.objects.get(pk=prepared.data['results'][profile_index]['document']['id'])
+    document.department = 'finance'
+    document.save(update_fields=['department'])
     assert read_private_file(document.original_file_reference, user_a)
     assert requester.post('/api/v1/ai/demo-documents/', {}, format='json').status_code == 200
     assert ProtectedDocument.objects.filter(user=user_a, organization=gateway['org']).count() == 5
@@ -121,6 +124,8 @@ def test_demo_denials_and_truthful_provider_failure(gateway, demo_users, outcome
     (requester, user_a), (reviewer, _) = demo_users
     document_data = requester.post('/api/v1/ai/demo-documents/', {}, format='json').data['results'][0]['document']
     document = ProtectedDocument.objects.get(pk=document_data['id'])
+    document.department = 'finance'
+    document.save(update_fields=['department'])
     profile = provision(requester).data['results'][0]
     task = next(item for item in profile['tasks'] if item['operation'] == 'SUMMARIZE')
     AgentPolicy.objects.filter(organization=gateway['org']).update(require_approval=True)
@@ -140,7 +145,7 @@ def test_demo_denials_and_truthful_provider_failure(gateway, demo_users, outcome
     outside_client.credentials(HTTP_X_ORGANIZATION_ID=str(gateway['org'].id))
     assert outside_client.get(approval_url).status_code == 403
     other_member = get_user_model().objects.create_user(username='other-demo-member', email='member-demo@example.test')
-    OrganizationMembership.objects.create(organization=gateway['org'], user=other_member, role='STANDARD_USER')
+    OrganizationMembership.objects.create(organization=gateway['org'], user=other_member, role='STANDARD_USER', department='finance')
     outside_client.force_authenticate(other_member)
     assert outside_client.get(approval_url).status_code == 404
     assert outside_client.post(f'{approval_url}decision/', body, format='json').status_code == 403

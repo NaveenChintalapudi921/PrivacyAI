@@ -136,8 +136,45 @@ def finish_error(execution_id, attempt, state, code):
         audit(execution, 'AGENT_EXECUTION_STOPPED', code)
 
 
-def create_execution(user, organization, payload, secret, *, shared_default=False):
+def _resolve_and_authorize_documents(user, organization, agent, payload):
     from apps.ai_engine.models import ProtectedDocument
+    from apps.enterprise.models import OrganizationMembership
+    from .agents import _norm_dept
+
+    raw_ids = payload.get('document_ids')
+    if raw_ids is not None:
+        doc_ids = list(dict.fromkeys(raw_ids))
+    elif payload.get('document_id') is not None:
+        doc_ids = [payload['document_id']]
+    else:
+        raise GatewayError('INVALID_DOCUMENT_SELECTION', 400)
+
+    docs_by_id = {
+        doc.id: doc
+        for doc in ProtectedDocument.objects.filter(pk__in=doc_ids, organization=organization)
+    }
+    if len(docs_by_id) != len(doc_ids):
+        raise GatewayError('DOCUMENT_NOT_FOUND', 404)
+    documents = [docs_by_id[doc_id] for doc_id in doc_ids]
+
+    membership = OrganizationMembership.objects.filter(
+        organization=organization, user=user, is_active=True,
+    ).first()
+    if not user.is_active or not membership or membership.role == 'READ_ONLY_AUDITOR':
+        raise GatewayError('USER_AUTHORIZATION_DENIED', 403)
+
+    user_dept = _norm_dept(membership.department)
+    allowed_depts = {_norm_dept(d) for d in (agent.allowed_departments or []) if _norm_dept(d)}
+    if not user_dept or not allowed_depts or user_dept not in allowed_depts:
+        raise GatewayError('DEPARTMENT_ACCESS_DENIED', 403)
+    for doc in documents:
+        doc_dept = _norm_dept(doc.department)
+        if not doc_dept or doc_dept != user_dept or doc_dept not in allowed_depts:
+            raise GatewayError('DEPARTMENT_ACCESS_DENIED', 403)
+    return documents
+
+
+def create_execution(user, organization, payload, secret, *, shared_default=False):
     with gateway_lock, transaction.atomic():
         Organization.objects.select_for_update().get(pk=organization.pk)
         agent = RegisteredAgent.objects.filter(pk=payload['agent_id'], organization=organization).first()
@@ -146,11 +183,7 @@ def create_execution(user, organization, payload, secret, *, shared_default=Fals
         if shared_default and not agent.default_code:
             raise GatewayError('DEFAULT_AGENT_REQUIRED')
         authenticate_agent(agent, user, secret, shared_default=shared_default)
-        document = ProtectedDocument.objects.filter(
-            pk=payload['document_id'], organization=organization, user=user,
-        ).first()
-        if not document:
-            raise GatewayError('DOCUMENT_NOT_FOUND', 404)
+        documents = _resolve_and_authorize_documents(user, organization, agent, payload)
         request_hash = digest(payload)
         existing = AgentExecution.objects.filter(agent=agent, idempotency_key=payload['idempotency_key']).first()
         if existing:
@@ -162,8 +195,9 @@ def create_execution(user, organization, payload, secret, *, shared_default=Fals
             raise GatewayError('AGENT_RATE_LIMIT', 429)
         if AgentExecution.objects.exclude(state__in=TERMINAL | {'WAITING_FOR_APPROVAL'}).count() >= settings.GATEWAY_MAX_QUEUED:
             raise GatewayError('EXECUTION_QUEUE_FULL', 429)
+        single_doc = documents[0] if len(documents) == 1 else None
         execution = AgentExecution.objects.create(
-            agent=agent, organization=organization, requested_by=user, document=document,
+            agent=agent, organization=organization, requested_by=user, document=single_doc,
             operation=payload['operation'], purpose=payload['purpose'], provider=payload['provider'],
             default_task_id=payload.get('default_task_id', ''),
             fields=payload['fields'], privacy_mode=payload['privacy_mode'],
@@ -171,6 +205,8 @@ def create_execution(user, organization, payload, secret, *, shared_default=Fals
             credential_fingerprint=digest(agent.credential_hash),
             deadline_at=now + timedelta(seconds=settings.GATEWAY_EXECUTION_TIMEOUT_SECONDS),
         )
+        if len(documents) > 1:
+            execution.documents.add(*documents)
         agent.last_execution_at = now
         agent.save(update_fields=['last_execution_at'])
         audit(execution, 'AGENT_EXECUTION_CREATED', 'PENDING')
@@ -217,6 +253,8 @@ class OrchestratorAgent:
                 residual_risk=verification['residual_risk_score'],
             )
             snapshot = digest([snapshot, digest(text), digest(protected)])
+            from .agents import _execution_documents
+            exec_docs = _execution_documents(execution)
             summary = {
                 'classification': classification, 'risk': risk,
                 'finding_count': len(findings),
@@ -225,6 +263,11 @@ class OrchestratorAgent:
                     'safe_reference': f.get('detected_text_or_safe_reference', ''),
                     'explanation': f['explanation'],
                 } for f in findings],
+                'sources': [{
+                    'document_id': str(d.id),
+                    'title': d.original_filename,
+                    'department': d.department,
+                } for d in exec_docs],
                 'protection_actions': sorted({m['action'] for m in manifest}),
                 'verification_status': verification['verification_status'],
                 'residual_risk_score': verification['residual_risk_score'],

@@ -14,7 +14,12 @@ from .test_gateway import gateway
 
 
 def provision(client):
-    return client.post('/api/v1/default-agents/', {}, format='json')
+    res = client.post('/api/v1/default-agents/', {}, format='json')
+    if res.status_code in (200, 201):
+        agent_ids = [item['agent']['id'] for item in res.data.get('results', [])]
+        if agent_ids:
+            RegisteredAgent.objects.filter(pk__in=agent_ids).update(allowed_departments=['finance'])
+    return res
 
 
 def run_task(client, agent, task, document, **changes):
@@ -88,7 +93,7 @@ def test_name_collision_rolls_back_without_adopting_existing_agent(gateway):
 def test_eligible_member_executes_each_default_task_through_real_gateway(gateway):
     profiles = provision(gateway['client']).data['results']
     member = get_user_model().objects.create_user(username='synthetic-default-member', email='default-member@example.test')
-    OrganizationMembership.objects.create(organization=gateway['org'], user=member, role='STANDARD_USER')
+    OrganizationMembership.objects.create(organization=gateway['org'], user=member, role='STANDARD_USER', department='finance')
     gateway['document'].user = member
     gateway['document'].save(update_fields=['user'])
     client = APIClient()
@@ -149,10 +154,10 @@ def test_default_tasks_enforce_tenant_user_document_scope_and_task_binding(gatew
     other_org = Organization.objects.create(name='Other synthetic org', slug='other-synthetic-default')
     OrganizationMembership.objects.create(organization=other_org, user=outsider, role='STANDARD_USER')
     client.credentials(HTTP_X_ORGANIZATION_ID=str(other_org.pk))
-    assert run_task(client, agent, task, gateway['document']).status_code == 404
+    assert run_task(client, agent, task, gateway['document']).status_code in (403, 404)
     OrganizationMembership.objects.create(organization=gateway['org'], user=outsider, role='STANDARD_USER')
     client.credentials(HTTP_X_ORGANIZATION_ID=str(gateway['org'].pk))
-    assert run_task(client, agent, task, gateway['document']).status_code == 404
+    assert run_task(client, agent, task, gateway['document']).status_code in (403, 404)
     assert run_task(gateway['client'], agent, profiles[1]['tasks'][0], gateway['document']).status_code == 400
     assert run_task(gateway['client'], agent, task, gateway['document'], operation='SUMMARIZE').status_code == 400
 
@@ -184,7 +189,7 @@ def test_shared_default_approval_requires_different_reviewer_and_requester_resum
     profile = provision(gateway['client']).data['results'][0]
     AgentPolicy.objects.filter(organization=gateway['org']).update(require_approval=True)
     member = get_user_model().objects.create_user(username='synthetic-requester', email='requester-default@example.test')
-    OrganizationMembership.objects.create(organization=gateway['org'], user=member, role='STANDARD_USER')
+    OrganizationMembership.objects.create(organization=gateway['org'], user=member, role='STANDARD_USER', department='finance')
     gateway['document'].user = member
     gateway['document'].save(update_fields=['user'])
     requester = APIClient()

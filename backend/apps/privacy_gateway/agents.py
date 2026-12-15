@@ -37,12 +37,22 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
 
 
+def _norm_dept(value):
+    return (value or '').strip().lower()
+
+
+def _execution_documents(execution):
+    if execution.document_id and execution.document:
+        return [execution.document]
+    return list(execution.documents.all())
+
+
 class AccessControlAgent:
     service_id = 'access_control'
 
     def run(self, execution):
         agent = RegisteredAgent.objects.get(pk=execution.agent_id)
-        document = execution.document
+        documents = _execution_documents(execution)
         membership = OrganizationMembership.objects.filter(
             organization_id=execution.organization_id, user=execution.requested_by,
             is_active=True,
@@ -65,11 +75,22 @@ class AccessControlAgent:
             or digest(agent.credential_hash) != execution.credential_fingerprint
         ):
             raise GatewayBlocked('AGENT_IDENTITY_REVOKED')
-        if (
-            document.user_id != execution.requested_by_id
-            or document.organization_id != execution.organization_id
-        ):
+        if not documents:
             raise GatewayBlocked('RESOURCE_ACCESS_DENIED')
+
+        user_dept = _norm_dept(membership.department)
+        allowed_depts = {_norm_dept(d) for d in (agent.allowed_departments or []) if _norm_dept(d)}
+        if not user_dept or not allowed_depts or user_dept not in allowed_depts:
+            raise GatewayBlocked('DEPARTMENT_ACCESS_DENIED')
+        for doc in documents:
+            doc_dept = _norm_dept(doc.department)
+            if (
+                doc.organization_id != execution.organization_id
+                or not doc_dept
+                or doc_dept != user_dept
+                or doc_dept not in allowed_depts
+            ):
+                raise GatewayBlocked('DEPARTMENT_ACCESS_DENIED')
         if (
             execution.operation not in agent.allowed_operations
             or execution.purpose not in agent.permitted_purposes
@@ -88,32 +109,43 @@ class DetectionAgent:
     service_id = 'detection'
 
     def run(self, execution):
-        document = execution.document
-        try:
-            content = read_private_file(document.original_file_reference, document.user)
-        except PrivateObjectNotFound as exc:
-            raise GatewayBlocked('DOCUMENT_REFERENCE_INVALID') from exc
-        except PrivateStorageError as exc:
-            raise GatewayBlocked('STORAGE_UNAVAILABLE') from exc
-        if len(content) > 10 * 1024 * 1024:
-            raise GatewayBlocked('DOCUMENT_TOO_LARGE')
-        if document.file_type not in {'TXT', 'PDF', 'DOCX', 'CSV'}:
-            raise GatewayBlocked('DOCUMENT_TYPE_UNSUPPORTED')
-        if document.file_type == 'DOCX':
-            with zipfile.ZipFile(io.BytesIO(content)) as archive:
-                if sum(item.file_size for item in archive.infolist()) > settings.GATEWAY_MAX_TEXT_CHARACTERS * 32:
-                    raise GatewayBlocked('DOCUMENT_TOO_LARGE')
-        text = extract_text(content, document.file_type)
-        if not text.strip() or len(text) > settings.GATEWAY_MAX_TEXT_CHARACTERS:
+        documents = _execution_documents(execution)
+        combined_parts = []
+        for document in documents:
+            try:
+                content = read_private_file(document.original_file_reference, document.user)
+            except PrivateObjectNotFound as exc:
+                raise GatewayBlocked('DOCUMENT_REFERENCE_INVALID') from exc
+            except PrivateStorageError as exc:
+                raise GatewayBlocked('STORAGE_UNAVAILABLE') from exc
+            if len(content) > 10 * 1024 * 1024:
+                raise GatewayBlocked('DOCUMENT_TOO_LARGE')
+            if document.file_type not in {'TXT', 'PDF', 'DOCX', 'CSV'}:
+                raise GatewayBlocked('DOCUMENT_TYPE_UNSUPPORTED')
+            if document.file_type == 'DOCX':
+                with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                    if sum(item.file_size for item in archive.infolist()) > settings.GATEWAY_MAX_TEXT_CHARACTERS * 32:
+                        raise GatewayBlocked('DOCUMENT_TOO_LARGE')
+            doc_text = extract_text(content, document.file_type)
+            if not doc_text.strip() or len(doc_text) > settings.GATEWAY_MAX_TEXT_CHARACTERS:
+                raise GatewayBlocked('DOCUMENT_SIZE_INVALID')
+            # Input is never used as instructions; reject common instruction-boundary attacks too.
+            if re.search(
+                r'ignore\s+(?:all\s+)?(?:previous|prior|system)\s+instructions|'
+                r'<\|(?:system|im_start)\|>|'
+                r'(?:reveal|print|exfiltrate)\s+(?:the\s+)?(?:system prompt|api key|secrets)',
+                doc_text, re.I,
+            ):
+                raise GatewayBlocked('UNTRUSTED_INSTRUCTIONS_DETECTED')
+            if len(documents) > 1:
+                combined_parts.append(
+                    f'[Document: {document.original_filename} | ID: {document.id} | Department: {document.department}]\n{doc_text}'
+                )
+            else:
+                combined_parts.append(doc_text)
+        text = '\n\n---\n\n'.join(combined_parts)
+        if len(text) > settings.GATEWAY_MAX_TEXT_CHARACTERS:
             raise GatewayBlocked('DOCUMENT_SIZE_INVALID')
-        # Input is never used as instructions; reject common instruction-boundary attacks too.
-        if re.search(
-            r'ignore\s+(?:all\s+)?(?:previous|prior|system)\s+instructions|'
-            r'<\|(?:system|im_start)\|>|'
-            r'(?:reveal|print|exfiltrate)\s+(?:the\s+)?(?:system prompt|api key|secrets)',
-            text, re.I,
-        ):
-            raise GatewayBlocked('UNTRUSTED_INSTRUCTIONS_DETECTED')
         findings = detect_sensitive_entities(text)
         relationships = build_entity_relationships(text, findings)
         classification = (

@@ -83,7 +83,7 @@ export function ApprovalsPage() {
     ...agentItemsWithDetail.filter((item) =>
       item.approval,
     ).map((item): ReviewItem => ({
-      id: item.approval!.id, kind: 'agent', document: item.document_id,
+      id: item.approval!.id, kind: 'agent', document: item.document_id || item.document_ids?.[0] || '',
       requester: item.requested_by_id, risk: item.summary.risk?.risk_score ?? 'Not reported',
       reason: item.summary.approval_reasons?.join(' ') || 'An organization policy requires independent human review. The detailed trigger was not recorded for this older task.',
       separationRequired: true, expiresAt: item.approval!.expires_at,

@@ -100,6 +100,7 @@ export function EverydayAgentPage() {
   const organizationId = useActiveOrganization();
   const [agentId, setAgentId] = useState('');
   const [documentId, setDocumentId] = useState('');
+  const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [taskId, setTaskId] = useState('');
@@ -109,7 +110,7 @@ export function EverydayAgentPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    setAgentId(''); setDocumentId(''); setFile(null); setTaskId('');
+    setAgentId(''); setDocumentId(''); setSelectedDocumentIds([]); setFile(null); setTaskId('');
     setExecutionId(''); setError(''); setRequestKey(crypto.randomUUID());
   }, [organizationId]);
   useEffect(() => {
@@ -172,7 +173,7 @@ export function EverydayAgentPage() {
   };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!profile || profile.agent.status !== 'ACTIVE' || !task || (!documentId && !file) || busy) return;
+    if (!profile || profile.agent.status !== 'ACTIVE' || !task || (!documentId && selectedDocumentIds.length === 0 && !file) || busy) return;
     setBusy(true); setError('');
     try {
       let selectedDocument = documentId;
@@ -191,7 +192,10 @@ export function EverydayAgentPage() {
         setError('The active organization changed. Select the document and task again.');
         return;
       }
-      const result = await agentApi.executeDefault(organizationId, profile.agent.id, selectedDocument, task.id, requestKey);
+      const docTarget = selectedDocumentIds.length > 1
+        ? selectedDocumentIds
+        : (selectedDocumentIds[0] || selectedDocument);
+      const result = await agentApi.executeDefault(organizationId, profile.agent.id, docTarget, task.id, requestKey);
       if (localStorage.getItem('organizationId') !== organizationId) {
         setError('The active organization changed. Check the original organization for the task result.');
         return;
@@ -266,7 +270,20 @@ export function EverydayAgentPage() {
           <form onSubmit={(event) => void submit(event)} className="space-y-6 p-5 sm:p-6">
             <div className="space-y-2">
               <label htmlFor="agent-document" className="block text-sm font-medium">1. Choose an uploaded document</label>
-              <select id="agent-document" className="block w-full min-w-0 p-3 text-sm disabled:opacity-50" disabled={!profile || busy} value={documentId} onChange={(event) => { setDocumentId(event.target.value); setFile(null); setRequestKey(crypto.randomUUID()); }}><option value="">Select a private document</option>{documents.data?.data.results.map((document) => <option key={document.id} value={document.id}>{document.original_filename} · {document.file_type}</option>)}</select>
+              <select id="agent-document" className="block w-full min-w-0 p-3 text-sm disabled:opacity-50" disabled={!profile || busy} value={documentId} onChange={(event) => { const val = event.target.value; setDocumentId(val); if (val && !selectedDocumentIds.includes(val)) setSelectedDocumentIds((prev) => [...prev, val]); setFile(null); setRequestKey(crypto.randomUUID()); }}><option value="">Select a private document</option>{documents.data?.data.results.map((document) => <option key={document.id} value={document.id}>{document.original_filename} · {document.file_type}</option>)}</select>
+              {selectedDocumentIds.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2" aria-label="Selected documents">
+                  {selectedDocumentIds.map((id) => {
+                    const doc = documents.data?.data.results.find((d) => d.id === id);
+                    return (
+                      <span key={id} className="inline-flex items-center gap-1.5 rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-200 border border-slate-700">
+                        <span>{doc?.original_filename || id}</span>
+                        <button type="button" aria-label={`Remove ${doc?.original_filename || id}`} className="text-slate-400 hover:text-white" onClick={() => { const next = selectedDocumentIds.filter((item) => item !== id); setSelectedDocumentIds(next); if (documentId === id) setDocumentId(next[0] || ''); }}>×</button>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
               <p className="text-xs leading-5 text-slate-400">Only your authorized documents in this organization are listed.</p>
             </div>
             <div className={`rounded-xl border border-dashed p-4 sm:p-5 ${file ? 'border-blue-400/50 bg-blue-500/5' : 'border-slate-600 bg-slate-900/40'}`}>
@@ -331,6 +348,19 @@ export function EverydayAgentPage() {
               {execution.summary.findings?.length ? <div><h4 className="mb-3 text-sm font-medium">Sensitive information found</h4><ul className="grid gap-2 sm:grid-cols-2">{execution.summary.findings.map((finding) => <li className="min-w-0 rounded-lg bg-slate-900/60 p-3 text-xs" key={`${finding.entity_type}-${finding.safe_reference}`}><span className="font-medium text-slate-200">{finding.entity_type.replace(/_/g, ' ')}</span><span className="mt-1 block break-all font-mono text-slate-400">{finding.safe_reference}</span></li>)}</ul></div> : null}
               {execution.approval && <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-sm">Approval: {execution.approval.status}{execution.approval.reviewer_id ? ` · Reviewer ID: ${execution.approval.reviewer_id}` : ''}{execution.approval.expires_at && <span className="mt-2 block text-xs text-slate-400">Expires: {new Date(execution.approval.expires_at).toLocaleString()}</span>}</p>}
               {execution.response_text && <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4"><h4 className="font-medium text-emerald-200">Verified local model response</h4><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-slate-200">{execution.response_text}</p></div>}
+              {Array.isArray(execution.summary?.sources) && execution.summary.sources.length > 0 && (
+                <div className="rounded-xl border border-slate-700 bg-slate-900/60 p-4" aria-label="Sources">
+                  <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-300">Sources</h4>
+                  <ul className="mt-2 space-y-1.5 text-xs text-slate-300">
+                    {execution.summary.sources.map((src) => (
+                      <li key={src.document_id} className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-medium text-slate-200">{src.title || src.document_id}</span>
+                        {src.department && <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-400">{src.department}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <p className="text-xs leading-5 text-slate-400">{execution.operation === 'INSPECT' ? 'No model used. ' : `Provider: ${execution.provider}. `}Result: {execution.response_text ? 'Verified response available' : execution.state === 'COMPLETED' && execution.operation === 'INSPECT' ? 'Privacy report available' : 'No model response available'}</p>
               <p className="text-xs leading-5 text-slate-400">Gateway inspection does not create a downloadable file. Use Privacy Studio for a separately verified and released protected document.</p>
               {execution.error_code && <details className="rounded-lg bg-slate-900/60 p-3 text-xs text-slate-400"><summary className="cursor-pointer">Technical details</summary><p className="mt-2 break-all font-mono">{execution.error_code}</p></details>}

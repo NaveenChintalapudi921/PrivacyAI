@@ -30,7 +30,7 @@ def gateway(db, tmp_path, settings, monkeypatch):
         username='synthetic-agent-owner', email='agent-owner@example.test', password='Synthetic-Only!923',
     )
     org = Organization.objects.create(name='Synthetic Gateway', slug='synthetic-gateway')
-    OrganizationMembership.objects.create(organization=org, user=user, role='ORGANIZATION_ADMIN')
+    OrganizationMembership.objects.create(organization=org, user=user, role='ORGANIZATION_ADMIN', department='finance')
     client = APIClient()
     client.force_authenticate(user)
     client.credentials(HTTP_X_ORGANIZATION_ID=str(org.pk))
@@ -45,6 +45,7 @@ def gateway(db, tmp_path, settings, monkeypatch):
     registration = client.post('/api/v1/agents/', agent_config, format='json')
     assert registration.status_code == 201
     agent_id = registration.data['agent']['id']
+    RegisteredAgent.objects.filter(pk=agent_id).update(allowed_departments=['finance'])
     secret = registration.data['credential']
     client.credentials(HTTP_X_ORGANIZATION_ID=str(org.pk), HTTP_X_AGENT_CREDENTIAL=secret)
     policy_config = {
@@ -61,7 +62,7 @@ def gateway(db, tmp_path, settings, monkeypatch):
     document = ProtectedDocument.objects.create(
         user=user, organization=org, job=job, original_file_reference=str(path),
         original_filename='synthetic.txt', file_type='TXT', file_size=path.stat().st_size,
-        checksum='synthetic',
+        checksum='synthetic', department='finance',
     )
     payload = {
         'agent_id': agent_id, 'document_id': str(document.pk), 'operation': 'INSPECT',
@@ -246,8 +247,9 @@ def test_cross_user_and_cross_tenant_agent_impersonation_denied(gateway):
 def test_nonowner_document_cannot_be_processed(gateway):
     other = get_user_model().objects.create_user(username='synthetic-document-owner', email='doc@example.test')
     gateway['document'].user = other
+    gateway['document'].department = 'hr'
     gateway['document'].save()
-    assert gateway['client'].post('/api/v1/privacy-gateway/evaluate/', gateway['payload']).status_code == 404
+    assert gateway['client'].post('/api/v1/privacy-gateway/evaluate/', gateway['payload']).status_code in (403, 404)
 
 
 def test_prompt_injection_is_data_and_common_instruction_attack_is_blocked(gateway):

@@ -1,0 +1,897 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model accounts_customuser {
+  id                                                                                       BigInt                                 @id @default(autoincrement())
+  password                                                                                 String                                 @db.VarChar(128)
+  last_login                                                                               DateTime?                              @db.Timestamptz(6)
+  is_superuser                                                                             Boolean
+  username                                                                                 String                                 @unique @db.VarChar(150)
+  first_name                                                                               String                                 @db.VarChar(150)
+  last_name                                                                                String                                 @db.VarChar(150)
+  is_staff                                                                                 Boolean
+  is_active                                                                                Boolean
+  date_joined                                                                              DateTime                               @db.Timestamptz(6)
+  email                                                                                    String                                 @unique @db.VarChar(254)
+  created_at                                                                               DateTime                               @db.Timestamptz(6)
+  updated_at                                                                               DateTime                               @db.Timestamptz(6)
+  supabase_user_id                                                                         String?                                @unique @db.Uuid
+  accounts_customuser_groups                                                               accounts_customuser_groups[]
+  accounts_customuser_user_permissions                                                     accounts_customuser_user_permissions[]
+  ai_engine_aiprocessingjob                                                                ai_engine_aiprocessingjob[]
+  ai_engine_protecteddocument                                                              ai_engine_protecteddocument[]
+  ai_engine_pseudonymizationaudit                                                          ai_engine_pseudonymizationaudit[]
+  django_admin_log                                                                         django_admin_log[]
+  enterprise_documentactivity                                                              enterprise_documentactivity[]
+  enterprise_documentcollection                                                            enterprise_documentcollection[]
+  enterprise_documentreview_enterprise_documentreview_requested_by_idToaccounts_customuser enterprise_documentreview[]            @relation("enterprise_documentreview_requested_by_idToaccounts_customuser")
+  enterprise_documentreview_enterprise_documentreview_reviewer_idToaccounts_customuser     enterprise_documentreview[]            @relation("enterprise_documentreview_reviewer_idToaccounts_customuser")
+  enterprise_documentversion                                                               enterprise_documentversion[]
+  enterprise_incidentnote                                                                  enterprise_incidentnote[]
+  enterprise_organizationinvitation                                                        enterprise_organizationinvitation[]
+  enterprise_organizationmembership                                                        enterprise_organizationmembership[]
+  enterprise_policyversion                                                                 enterprise_policyversion[]
+  enterprise_privacyincident_enterprise_privacyincident_assignee_idToaccounts_customuser   enterprise_privacyincident[]           @relation("enterprise_privacyincident_assignee_idToaccounts_customuser")
+  enterprise_privacyincident_enterprise_privacyincident_created_by_idToaccounts_customuser enterprise_privacyincident[]           @relation("enterprise_privacyincident_created_by_idToaccounts_customuser")
+  enterprise_privacypolicy                                                                 enterprise_privacypolicy[]
+  enterprise_tamperevidentauditrecord                                                      enterprise_tamperevidentauditrecord[]
+  privacy_gateway_agentapproval                                                            privacy_gateway_agentapproval[]
+  privacy_gateway_agentexecution                                                           privacy_gateway_agentexecution[]
+  privacy_gateway_agentpolicy                                                              privacy_gateway_agentpolicy[]
+  privacy_gateway_defaultagentsetup                                                        privacy_gateway_defaultagentsetup[]
+  privacy_gateway_registeredagent                                                          privacy_gateway_registeredagent[]
+  token_blacklist_outstandingtoken                                                         token_blacklist_outstandingtoken[]
+
+  @@index([email], map: "accounts_customuser_email_4fd8e7ce_like")
+  @@index([username], map: "accounts_customuser_username_722f3555_like")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model accounts_customuser_groups {
+  id                  BigInt              @id @default(autoincrement())
+  customuser_id       BigInt
+  group_id            Int
+  accounts_customuser accounts_customuser @relation(fields: [customuser_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "accounts_customuser__customuser_id_bc55088e_fk_accounts_")
+  auth_group          auth_group          @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "accounts_customuser_groups_group_id_86ba5f9e_fk_auth_group_id")
+
+  @@unique([customuser_id, group_id], map: "accounts_customuser_groups_customuser_id_group_id_c074bdcb_uniq")
+  @@index([customuser_id], map: "accounts_customuser_groups_customuser_id_bc55088e")
+  @@index([group_id], map: "accounts_customuser_groups_group_id_86ba5f9e")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model accounts_customuser_user_permissions {
+  id                  BigInt              @id @default(autoincrement())
+  customuser_id       BigInt
+  permission_id       Int
+  accounts_customuser accounts_customuser @relation(fields: [customuser_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "accounts_customuser__customuser_id_0deaefae_fk_accounts_")
+  auth_permission     auth_permission     @relation(fields: [permission_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "accounts_customuser__permission_id_aea3d0e5_fk_auth_perm")
+
+  @@unique([customuser_id, permission_id], map: "accounts_customuser_user_customuser_id_permission_9632a709_uniq")
+  @@index([customuser_id], map: "accounts_customuser_user_permissions_customuser_id_0deaefae")
+  @@index([permission_id], map: "accounts_customuser_user_permissions_permission_id_aea3d0e5")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ai_engine_aiprocessingjob {
+  id                          String                        @id @db.Uuid
+  status                      String                        @db.VarChar(24)
+  provider                    String                        @db.VarChar(32)
+  model_name                  String                        @db.VarChar(128)
+  privacy_mode                String                        @db.VarChar(32)
+  external_processing_consent Boolean
+  consent_timestamp           DateTime?                     @db.Timestamptz(6)
+  consent_version             String                        @db.VarChar(32)
+  progress_stage              String                        @db.VarChar(32)
+  error_code                  String                        @db.VarChar(64)
+  created_at                  DateTime                      @db.Timestamptz(6)
+  started_at                  DateTime?                     @db.Timestamptz(6)
+  completed_at                DateTime?                     @db.Timestamptz(6)
+  user_id                     BigInt
+  retry_count                 Int                           @db.SmallInt
+  worker_lock_at              DateTime?                     @db.Timestamptz(6)
+  organization_id             String?                       @db.Uuid
+  policy_version              Int?
+  enterprise_organization     enterprise_organization?      @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ai_engine_aiprocessi_organization_id_8bba5dc3_fk_enterpris")
+  accounts_customuser         accounts_customuser           @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ai_engine_aiprocessi_user_id_8e630bb1_fk_accounts_")
+  ai_engine_processingattempt ai_engine_processingattempt[]
+  ai_engine_protecteddocument ai_engine_protecteddocument?
+  enterprise_documentreview   enterprise_documentreview?
+  enterprise_policyevaluation enterprise_policyevaluation[]
+
+  @@index([created_at], map: "ai_engine_a_created_35ec0b_idx")
+  @@index([user_id, status], map: "ai_engine_a_user_id_5f0121_idx")
+  @@index([organization_id], map: "ai_engine_aiprocessingjob_organization_id_8bba5dc3")
+  @@index([user_id], map: "ai_engine_aiprocessingjob_user_id_8e630bb1")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ai_engine_privacyanalysis {
+  id                          String                      @id @db.Uuid
+  risk_score                  Int                         @db.SmallInt
+  risk_level                  String                      @db.VarChar(16)
+  findings_summary            Json
+  protection_summary          Json
+  verification_status         String                      @db.VarChar(24)
+  report_data                 Json
+  created_at                  DateTime                    @db.Timestamptz(6)
+  document_id                 String                      @unique @db.Uuid
+  risk_components             Json
+  ai_engine_protecteddocument ai_engine_protecteddocument @relation(fields: [document_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ai_engine_privacyana_document_id_897c1b35_fk_ai_engine")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ai_engine_processingattempt {
+  id                        String                    @id @db.Uuid
+  stage                     String                    @db.VarChar(32)
+  attempt_number            Int                       @db.SmallInt
+  status                    String                    @db.VarChar(24)
+  safe_error_code           String                    @db.VarChar(64)
+  created_at                DateTime                  @db.Timestamptz(6)
+  job_id                    String                    @db.Uuid
+  ai_engine_aiprocessingjob ai_engine_aiprocessingjob @relation(fields: [job_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ai_engine_processing_job_id_3f464522_fk_ai_engine")
+
+  @@index([job_id], map: "ai_engine_processingattempt_job_id_3f464522")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ai_engine_protecteddocument {
+  id                                       String                                     @id @db.Uuid
+  original_file_reference                  String                                     @db.VarChar(512)
+  protected_file_reference                 String                                     @db.VarChar(512)
+  original_filename                        String                                     @db.VarChar(255)
+  file_type                                String                                     @db.VarChar(16)
+  file_size                                Int
+  checksum                                 String                                     @db.VarChar(64)
+  created_at                               DateTime                                   @db.Timestamptz(6)
+  job_id                                   String                                     @unique @db.Uuid
+  user_id                                  BigInt
+  organization_id                          String?                                    @db.Uuid
+  collection_id                            String?                                    @db.Uuid
+  folder_id                                String?                                    @db.Uuid
+  department                               String                                     @db.VarChar(64)
+  ai_engine_privacyanalysis                ai_engine_privacyanalysis?
+  enterprise_documentcollection            enterprise_documentcollection?             @relation(fields: [collection_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ai_engine_protectedd_collection_id_86390935_fk_enterpris")
+  enterprise_documentfolder                enterprise_documentfolder?                 @relation(fields: [folder_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ai_engine_protectedd_folder_id_67799d2a_fk_enterpris")
+  ai_engine_aiprocessingjob                ai_engine_aiprocessingjob                  @relation(fields: [job_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ai_engine_protectedd_job_id_572116ce_fk_ai_engine")
+  enterprise_organization                  enterprise_organization?                   @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ai_engine_protectedd_organization_id_97f0678e_fk_enterpris")
+  accounts_customuser                      accounts_customuser                        @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ai_engine_protectedd_user_id_8f0057f4_fk_accounts_")
+  ai_engine_protecteddocument_tags         ai_engine_protecteddocument_tags[]
+  ai_engine_pseudonymizationaudit          ai_engine_pseudonymizationaudit[]
+  ai_engine_pseudonymizationmapping        ai_engine_pseudonymizationmapping[]
+  ai_engine_sensitivefinding               ai_engine_sensitivefinding[]
+  enterprise_documentactivity              enterprise_documentactivity[]
+  enterprise_documentversion               enterprise_documentversion[]
+  privacy_gateway_agentexecution           privacy_gateway_agentexecution[]
+  privacy_gateway_agentexecution_documents privacy_gateway_agentexecution_documents[]
+
+  @@index([user_id, created_at], map: "ai_engine_p_user_id_f954e4_idx")
+  @@index([collection_id], map: "ai_engine_protecteddocument_collection_id_86390935")
+  @@index([folder_id], map: "ai_engine_protecteddocument_folder_id_67799d2a")
+  @@index([organization_id], map: "ai_engine_protecteddocument_organization_id_97f0678e")
+  @@index([user_id], map: "ai_engine_protecteddocument_user_id_8f0057f4")
+  @@index([department], map: "ai_engine_protecteddocument_department_4ff671d4")
+  @@index([department], map: "ai_engine_protecteddocument_department_4ff671d4_like")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ai_engine_protecteddocument_tags {
+  id                          BigInt                      @id @default(autoincrement())
+  protecteddocument_id        String                      @db.Uuid
+  documenttag_id              String                      @db.Uuid
+  enterprise_documenttag      enterprise_documenttag      @relation(fields: [documenttag_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ai_engine_protectedd_documenttag_id_44d90285_fk_enterpris")
+  ai_engine_protecteddocument ai_engine_protecteddocument @relation(fields: [protecteddocument_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ai_engine_protectedd_protecteddocument_id_8181a5c9_fk_ai_engine")
+
+  @@unique([protecteddocument_id, documenttag_id], map: "ai_engine_protecteddocum_protecteddocument_id_doc_6760512a_uniq")
+  @@index([documenttag_id], map: "ai_engine_protecteddocument_tags_documenttag_id_44d90285")
+  @@index([protecteddocument_id], map: "ai_engine_protecteddocument_tags_protecteddocument_id_8181a5c9")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ai_engine_pseudonymizationaudit {
+  id                          String                       @id @db.Uuid
+  action                      String                       @db.VarChar(32)
+  result                      String                       @db.VarChar(32)
+  placeholder_hint            String                       @db.VarChar(64)
+  created_at                  DateTime                     @db.Timestamptz(6)
+  document_id                 String?                      @db.Uuid
+  user_id                     BigInt
+  ai_engine_protecteddocument ai_engine_protecteddocument? @relation(fields: [document_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ai_engine_pseudonymi_document_id_de7240fc_fk_ai_engine")
+  accounts_customuser         accounts_customuser          @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ai_engine_pseudonymi_user_id_16646051_fk_accounts_")
+
+  @@index([user_id, created_at], map: "ai_engine_p_user_id_fc32c9_idx")
+  @@index([document_id], map: "ai_engine_pseudonymizationaudit_document_id_de7240fc")
+  @@index([user_id], map: "ai_engine_pseudonymizationaudit_user_id_16646051")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ai_engine_pseudonymizationmapping {
+  id                          String                      @id @db.Uuid
+  encrypted_mapping           Bytes
+  created_at                  DateTime                    @db.Timestamptz(6)
+  document_id                 String                      @db.Uuid
+  ai_engine_protecteddocument ai_engine_protecteddocument @relation(fields: [document_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ai_engine_pseudonymi_document_id_895ea603_fk_ai_engine")
+
+  @@index([document_id], map: "ai_engine_pseudonymizationmapping_document_id_895ea603")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ai_engine_sensitivefinding {
+  id                          String                      @id @db.Uuid
+  entity_type                 String                      @db.VarChar(64)
+  confidence                  Float
+  start_position              Int
+  end_position                Int
+  sensitivity_level           String                      @db.VarChar(16)
+  detection_source            String                      @db.VarChar(32)
+  safe_reference              String                      @db.VarChar(64)
+  document_id                 String                      @db.Uuid
+  explanation                 String                      @db.VarChar(255)
+  recommended_protection      String                      @db.VarChar(64)
+  relationships               Json
+  risk_level                  String                      @db.VarChar(16)
+  ai_engine_protecteddocument ai_engine_protecteddocument @relation(fields: [document_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ai_engine_sensitivef_document_id_94cb3a36_fk_ai_engine")
+
+  @@index([document_id], map: "ai_engine_sensitivefinding_document_id_94cb3a36")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model auth_group {
+  id                         Int                          @id @default(autoincrement())
+  name                       String                       @unique @db.VarChar(150)
+  accounts_customuser_groups accounts_customuser_groups[]
+  auth_group_permissions     auth_group_permissions[]
+
+  @@index([name], map: "auth_group_name_a6ea08ec_like")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model auth_group_permissions {
+  id              BigInt          @id @default(autoincrement())
+  group_id        Int
+  permission_id   Int
+  auth_permission auth_permission @relation(fields: [permission_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "auth_group_permissio_permission_id_84c5c92e_fk_auth_perm")
+  auth_group      auth_group      @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "auth_group_permissions_group_id_b120cbf9_fk_auth_group_id")
+
+  @@unique([group_id, permission_id], map: "auth_group_permissions_group_id_permission_id_0cd325b0_uniq")
+  @@index([group_id], map: "auth_group_permissions_group_id_b120cbf9")
+  @@index([permission_id], map: "auth_group_permissions_permission_id_84c5c92e")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model auth_permission {
+  id                                   Int                                    @id @default(autoincrement())
+  name                                 String                                 @db.VarChar(255)
+  content_type_id                      Int
+  codename                             String                                 @db.VarChar(100)
+  accounts_customuser_user_permissions accounts_customuser_user_permissions[]
+  auth_group_permissions               auth_group_permissions[]
+  django_content_type                  django_content_type                    @relation(fields: [content_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "auth_permission_content_type_id_2f476e4b_fk_django_co")
+
+  @@unique([content_type_id, codename], map: "auth_permission_content_type_id_codename_01ab375a_uniq")
+  @@index([content_type_id], map: "auth_permission_content_type_id_2f476e4b")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model django_admin_log {
+  id                  Int                  @id @default(autoincrement())
+  action_time         DateTime             @db.Timestamptz(6)
+  object_id           String?
+  object_repr         String               @db.VarChar(200)
+  action_flag         Int                  @db.SmallInt
+  change_message      String
+  content_type_id     Int?
+  user_id             BigInt
+  django_content_type django_content_type? @relation(fields: [content_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "django_admin_log_content_type_id_c4bce8eb_fk_django_co")
+  accounts_customuser accounts_customuser  @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "django_admin_log_user_id_c564eba6_fk_accounts_customuser_id")
+
+  @@index([content_type_id], map: "django_admin_log_content_type_id_c4bce8eb")
+  @@index([user_id], map: "django_admin_log_user_id_c564eba6")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model django_content_type {
+  id               Int                @id @default(autoincrement())
+  app_label        String             @db.VarChar(100)
+  model            String             @db.VarChar(100)
+  auth_permission  auth_permission[]
+  django_admin_log django_admin_log[]
+
+  @@unique([app_label, model], map: "django_content_type_app_label_model_76bd3d3b_uniq")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model django_migrations {
+  id      BigInt   @id @default(autoincrement())
+  app     String   @db.VarChar(255)
+  name    String   @db.VarChar(255)
+  applied DateTime @db.Timestamptz(6)
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model django_session {
+  session_key  String   @id @db.VarChar(40)
+  session_data String
+  expire_date  DateTime @db.Timestamptz(6)
+
+  @@index([expire_date], map: "django_session_expire_date_a5c62663")
+  @@index([session_key], map: "django_session_session_key_c0390e0f_like")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_complianceevidence {
+  id                             String                         @id @db.Uuid
+  evidence_type                  String                         @db.VarChar(64)
+  resource_reference             String                         @db.VarChar(255)
+  result                         String                         @db.VarChar(32)
+  evidence                       Json
+  technical_only                 Boolean
+  created_at                     DateTime                       @db.Timestamptz(6)
+  framework_id                   String                         @db.Uuid
+  organization_id                String                         @db.Uuid
+  enterprise_complianceframework enterprise_complianceframework @relation(fields: [framework_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_complianc_framework_id_3ca8b4bc_fk_enterpris")
+  enterprise_organization        enterprise_organization        @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_complianc_organization_id_f6cb7702_fk_enterpris")
+
+  @@index([framework_id], map: "enterprise_complianceevidence_framework_id_3ca8b4bc")
+  @@index([organization_id], map: "enterprise_complianceevidence_organization_id_f6cb7702")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_complianceframework {
+  id                            String                          @id @db.Uuid
+  name                          String                          @db.VarChar(160)
+  code                          String                          @db.VarChar(32)
+  version                       String                          @db.VarChar(32)
+  active                        Boolean
+  rules                         Json
+  organization_id               String                          @db.Uuid
+  enterprise_complianceevidence enterprise_complianceevidence[]
+  enterprise_organization       enterprise_organization         @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_complianc_organization_id_3a5c3d5d_fk_enterpris")
+
+  @@unique([organization_id, code, version], map: "enterprise_compliancefra_organization_id_code_ver_fcfcc6af_uniq")
+  @@index([organization_id], map: "enterprise_complianceframework_organization_id_3a5c3d5d")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_documentactivity {
+  id                          String                      @id @db.Uuid
+  action                      String                      @db.VarChar(64)
+  metadata                    Json
+  created_at                  DateTime                    @db.Timestamptz(6)
+  document_id                 String                      @db.Uuid
+  organization_id             String                      @db.Uuid
+  user_id                     BigInt?
+  ai_engine_protecteddocument ai_engine_protecteddocument @relation(fields: [document_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documenta_document_id_c07cc49b_fk_ai_engine")
+  enterprise_organization     enterprise_organization     @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documenta_organization_id_fd737f12_fk_enterpris")
+  accounts_customuser         accounts_customuser?        @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documenta_user_id_5bf2108f_fk_accounts_")
+
+  @@index([document_id], map: "enterprise_documentactivity_document_id_c07cc49b")
+  @@index([organization_id], map: "enterprise_documentactivity_organization_id_fd737f12")
+  @@index([user_id], map: "enterprise_documentactivity_user_id_5bf2108f")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_documentcollection {
+  id                          String                        @id @db.Uuid
+  name                        String                        @db.VarChar(160)
+  description                 String
+  created_at                  DateTime                      @db.Timestamptz(6)
+  organization_id             String                        @db.Uuid
+  owner_id                    BigInt
+  ai_engine_protecteddocument ai_engine_protecteddocument[]
+  enterprise_organization     enterprise_organization       @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documentc_organization_id_25a34e4f_fk_enterpris")
+  accounts_customuser         accounts_customuser           @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documentc_owner_id_b3e7fcee_fk_accounts_")
+  enterprise_documentfolder   enterprise_documentfolder[]
+
+  @@index([organization_id], map: "enterprise_documentcollection_organization_id_25a34e4f")
+  @@index([owner_id], map: "enterprise_documentcollection_owner_id_b3e7fcee")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_documentfolder {
+  id                              String                        @id @db.Uuid
+  name                            String                        @db.VarChar(160)
+  collection_id                   String                        @db.Uuid
+  organization_id                 String                        @db.Uuid
+  parent_id                       String?                       @db.Uuid
+  ai_engine_protecteddocument     ai_engine_protecteddocument[]
+  enterprise_documentcollection   enterprise_documentcollection @relation(fields: [collection_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documentf_collection_id_c089b938_fk_enterpris")
+  enterprise_organization         enterprise_organization       @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documentf_organization_id_a11a5042_fk_enterpris")
+  enterprise_documentfolder       enterprise_documentfolder?    @relation("enterprise_documentfolderToenterprise_documentfolder", fields: [parent_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documentf_parent_id_d483fa1f_fk_enterpris")
+  other_enterprise_documentfolder enterprise_documentfolder[]   @relation("enterprise_documentfolderToenterprise_documentfolder")
+
+  @@index([collection_id], map: "enterprise_documentfolder_collection_id_c089b938")
+  @@index([organization_id], map: "enterprise_documentfolder_organization_id_a11a5042")
+  @@index([parent_id], map: "enterprise_documentfolder_parent_id_d483fa1f")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_documentreview {
+  id                                                                                 String                    @id @db.Uuid
+  status                                                                             String                    @db.VarChar(16)
+  policy_hold_codes                                                                  Json
+  policy_version                                                                     Int?
+  separation_of_duties_required                                                      Boolean
+  reviewer_role                                                                      String                    @db.VarChar(32)
+  decision_reason                                                                    String                    @db.VarChar(500)
+  requested_at                                                                       DateTime                  @db.Timestamptz(6)
+  decided_at                                                                         DateTime?                 @db.Timestamptz(6)
+  job_id                                                                             String                    @unique @db.Uuid
+  organization_id                                                                    String                    @db.Uuid
+  requested_by_id                                                                    BigInt
+  reviewer_id                                                                        BigInt?
+  ai_engine_aiprocessingjob                                                          ai_engine_aiprocessingjob @relation(fields: [job_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documentr_job_id_52abc3a2_fk_ai_engine")
+  enterprise_organization                                                            enterprise_organization   @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documentr_organization_id_838c9c60_fk_enterpris")
+  accounts_customuser_enterprise_documentreview_requested_by_idToaccounts_customuser accounts_customuser       @relation("enterprise_documentreview_requested_by_idToaccounts_customuser", fields: [requested_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documentr_requested_by_id_2676e6c1_fk_accounts_")
+  accounts_customuser_enterprise_documentreview_reviewer_idToaccounts_customuser     accounts_customuser?      @relation("enterprise_documentreview_reviewer_idToaccounts_customuser", fields: [reviewer_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documentr_reviewer_id_2d1aacf1_fk_accounts_")
+
+  @@index([organization_id, status, requested_at], map: "enterprise__organiz_85557e_idx")
+  @@index([organization_id], map: "enterprise_documentreview_organization_id_838c9c60")
+  @@index([requested_by_id], map: "enterprise_documentreview_requested_by_id_2676e6c1")
+  @@index([reviewer_id], map: "enterprise_documentreview_reviewer_id_2d1aacf1")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_documenttag {
+  id                               String                             @id @db.Uuid
+  name                             String                             @db.VarChar(64)
+  organization_id                  String                             @db.Uuid
+  ai_engine_protecteddocument_tags ai_engine_protecteddocument_tags[]
+  enterprise_organization          enterprise_organization            @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documentt_organization_id_474dda9d_fk_enterpris")
+
+  @@unique([organization_id, name], map: "enterprise_documenttag_organization_id_name_e9c4d99e_uniq")
+  @@index([organization_id], map: "enterprise_documenttag_organization_id_474dda9d")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_documentversion {
+  id                          String                      @id @db.Uuid
+  version_number              Int
+  original_reference          String                      @db.VarChar(512)
+  protected_reference         String                      @db.VarChar(512)
+  checksum                    String                      @db.VarChar(64)
+  metadata                    Json
+  created_at                  DateTime                    @db.Timestamptz(6)
+  created_by_id               BigInt
+  document_id                 String                      @db.Uuid
+  organization_id             String                      @db.Uuid
+  accounts_customuser         accounts_customuser         @relation(fields: [created_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documentv_created_by_id_82b118da_fk_accounts_")
+  ai_engine_protecteddocument ai_engine_protecteddocument @relation(fields: [document_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documentv_document_id_90499509_fk_ai_engine")
+  enterprise_organization     enterprise_organization     @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_documentv_organization_id_0dc9b44b_fk_enterpris")
+
+  @@unique([document_id, version_number], map: "enterprise_documentversi_document_id_version_numb_30528ae4_uniq")
+  @@index([created_by_id], map: "enterprise_documentversion_created_by_id_82b118da")
+  @@index([document_id], map: "enterprise_documentversion_document_id_90499509")
+  @@index([organization_id], map: "enterprise_documentversion_organization_id_0dc9b44b")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_incidentnote {
+  id                         String                     @id @db.Uuid
+  note                       String
+  created_at                 DateTime                   @db.Timestamptz(6)
+  author_id                  BigInt
+  incident_id                String                     @db.Uuid
+  accounts_customuser        accounts_customuser        @relation(fields: [author_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_incidentn_author_id_1b602f4d_fk_accounts_")
+  enterprise_privacyincident enterprise_privacyincident @relation(fields: [incident_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_incidentn_incident_id_bba24546_fk_enterpris")
+
+  @@index([author_id], map: "enterprise_incidentnote_author_id_1b602f4d")
+  @@index([incident_id], map: "enterprise_incidentnote_incident_id_bba24546")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_organization {
+  id                                  String                                @id @db.Uuid
+  name                                String                                @db.VarChar(160)
+  slug                                String                                @unique @db.VarChar(160)
+  profile                             Json
+  created_at                          DateTime                              @db.Timestamptz(6)
+  ai_engine_aiprocessingjob           ai_engine_aiprocessingjob[]
+  ai_engine_protecteddocument         ai_engine_protecteddocument[]
+  enterprise_complianceevidence       enterprise_complianceevidence[]
+  enterprise_complianceframework      enterprise_complianceframework[]
+  enterprise_documentactivity         enterprise_documentactivity[]
+  enterprise_documentcollection       enterprise_documentcollection[]
+  enterprise_documentfolder           enterprise_documentfolder[]
+  enterprise_documentreview           enterprise_documentreview[]
+  enterprise_documenttag              enterprise_documenttag[]
+  enterprise_documentversion          enterprise_documentversion[]
+  enterprise_organizationinvitation   enterprise_organizationinvitation[]
+  enterprise_organizationmembership   enterprise_organizationmembership[]
+  enterprise_policyevaluation         enterprise_policyevaluation[]
+  enterprise_privacyincident          enterprise_privacyincident[]
+  enterprise_privacypolicy            enterprise_privacypolicy[]
+  enterprise_tamperevidentauditrecord enterprise_tamperevidentauditrecord[]
+  privacy_gateway_agentexecution      privacy_gateway_agentexecution[]
+  privacy_gateway_agentpolicy         privacy_gateway_agentpolicy[]
+  privacy_gateway_defaultagentsetup   privacy_gateway_defaultagentsetup?
+  privacy_gateway_registeredagent     privacy_gateway_registeredagent[]
+
+  @@index([slug], map: "enterprise_organization_slug_6b1fded0_like")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_organizationinvitation {
+  id                      String                  @id @db.Uuid
+  invited_email           String                  @db.VarChar(254)
+  role                    String                  @db.VarChar(32)
+  token_hash              String                  @unique @db.VarChar(64)
+  status                  String                  @db.VarChar(16)
+  expires_at              DateTime                @db.Timestamptz(6)
+  accepted_at             DateTime?               @db.Timestamptz(6)
+  created_at              DateTime                @db.Timestamptz(6)
+  invited_by_id           BigInt
+  organization_id         String                  @db.Uuid
+  accounts_customuser     accounts_customuser     @relation(fields: [invited_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_organizat_invited_by_id_a0470fe1_fk_accounts_")
+  enterprise_organization enterprise_organization @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_organizat_organization_id_ac0d2998_fk_enterpris")
+
+  @@index([invited_by_id], map: "enterprise_organizationinvitation_invited_by_id_a0470fe1")
+  @@index([organization_id], map: "enterprise_organizationinvitation_organization_id_ac0d2998")
+  @@index([token_hash], map: "enterprise_organizationinvitation_token_hash_9a0927d2_like")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_organizationmembership {
+  id                      String                  @id @db.Uuid
+  role                    String                  @db.VarChar(32)
+  is_active               Boolean
+  created_at              DateTime                @db.Timestamptz(6)
+  organization_id         String                  @db.Uuid
+  user_id                 BigInt
+  department              String                  @db.VarChar(64)
+  enterprise_organization enterprise_organization @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_organizat_organization_id_e81f1bad_fk_enterpris")
+  accounts_customuser     accounts_customuser     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_organizat_user_id_180ff252_fk_accounts_")
+
+  @@unique([organization_id, user_id], map: "enterprise_organizationm_organization_id_user_id_64bcfd64_uniq")
+  @@index([organization_id, role], map: "enterprise__organiz_697ac5_idx")
+  @@index([organization_id], map: "enterprise_organizationmembership_organization_id_e81f1bad")
+  @@index([user_id], map: "enterprise_organizationmembership_user_id_180ff252")
+  @@index([department], map: "enterprise_organizationmembership_department_67ce998f")
+  @@index([department], map: "enterprise_organizationmembership_department_67ce998f_like")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_policyevaluation {
+  id                        String                     @id @db.Uuid
+  policy_version            Int
+  input_snapshot            Json
+  violations                Json
+  result                    String                     @db.VarChar(24)
+  created_at                DateTime                   @db.Timestamptz(6)
+  job_id                    String?                    @db.Uuid
+  organization_id           String                     @db.Uuid
+  policy_id                 String                     @db.Uuid
+  ai_engine_aiprocessingjob ai_engine_aiprocessingjob? @relation(fields: [job_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_policyeva_job_id_1ea2636a_fk_ai_engine")
+  enterprise_organization   enterprise_organization    @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_policyeva_organization_id_3f960d69_fk_enterpris")
+  enterprise_privacypolicy  enterprise_privacypolicy   @relation(fields: [policy_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_policyeva_policy_id_088d0668_fk_enterpris")
+
+  @@index([job_id], map: "enterprise_policyevaluation_job_id_1ea2636a")
+  @@index([organization_id], map: "enterprise_policyevaluation_organization_id_3f960d69")
+  @@index([policy_id], map: "enterprise_policyevaluation_policy_id_088d0668")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_policyversion {
+  id                       String                   @id @db.Uuid
+  version                  Int
+  rules                    Json
+  created_at               DateTime                 @db.Timestamptz(6)
+  created_by_id            BigInt
+  policy_id                String                   @db.Uuid
+  accounts_customuser      accounts_customuser      @relation(fields: [created_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_policyver_created_by_id_4ded2594_fk_accounts_")
+  enterprise_privacypolicy enterprise_privacypolicy @relation(fields: [policy_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_policyver_policy_id_681ef1e9_fk_enterpris")
+
+  @@unique([policy_id, version], map: "enterprise_policyversion_policy_id_version_71a961c6_uniq")
+  @@index([created_by_id], map: "enterprise_policyversion_created_by_id_4ded2594")
+  @@index([policy_id], map: "enterprise_policyversion_policy_id_681ef1e9")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_privacyincident {
+  id                                                                                String                    @id @db.Uuid
+  title                                                                             String                    @db.VarChar(200)
+  description                                                                       String
+  severity                                                                          String                    @db.VarChar(16)
+  status                                                                            String                    @db.VarChar(16)
+  evidence_references                                                               Json
+  created_at                                                                        DateTime                  @db.Timestamptz(6)
+  updated_at                                                                        DateTime                  @db.Timestamptz(6)
+  assignee_id                                                                       BigInt?
+  created_by_id                                                                     BigInt
+  organization_id                                                                   String                    @db.Uuid
+  enterprise_incidentnote                                                           enterprise_incidentnote[]
+  accounts_customuser_enterprise_privacyincident_assignee_idToaccounts_customuser   accounts_customuser?      @relation("enterprise_privacyincident_assignee_idToaccounts_customuser", fields: [assignee_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_privacyin_assignee_id_c938e30a_fk_accounts_")
+  accounts_customuser_enterprise_privacyincident_created_by_idToaccounts_customuser accounts_customuser       @relation("enterprise_privacyincident_created_by_idToaccounts_customuser", fields: [created_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_privacyin_created_by_id_e53d9d43_fk_accounts_")
+  enterprise_organization                                                           enterprise_organization   @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_privacyin_organization_id_3ccfc2cc_fk_enterpris")
+
+  @@index([assignee_id], map: "enterprise_privacyincident_assignee_id_c938e30a")
+  @@index([created_by_id], map: "enterprise_privacyincident_created_by_id_e53d9d43")
+  @@index([organization_id], map: "enterprise_privacyincident_organization_id_3ccfc2cc")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_privacypolicy {
+  id                          String                        @id @db.Uuid
+  name                        String                        @db.VarChar(160)
+  description                 String
+  rules                       Json
+  active                      Boolean
+  version                     Int
+  created_at                  DateTime                      @db.Timestamptz(6)
+  updated_at                  DateTime                      @db.Timestamptz(6)
+  created_by_id               BigInt
+  organization_id             String                        @db.Uuid
+  enterprise_policyevaluation enterprise_policyevaluation[]
+  enterprise_policyversion    enterprise_policyversion[]
+  accounts_customuser         accounts_customuser           @relation(fields: [created_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_privacypo_created_by_id_2e5c3ef8_fk_accounts_")
+  enterprise_organization     enterprise_organization       @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_privacypo_organization_id_e8c89747_fk_enterpris")
+
+  @@unique([organization_id, name], map: "enterprise_privacypolicy_organization_id_name_dc5866c9_uniq")
+  @@index([created_by_id], map: "enterprise_privacypolicy_created_by_id_2e5c3ef8")
+  @@index([organization_id], map: "enterprise_privacypolicy_organization_id_e8c89747")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_tamperevidentauditrecord {
+  id                      String                   @id @db.Uuid
+  event_type              String                   @db.VarChar(64)
+  resource_reference      String                   @db.VarChar(255)
+  result                  String                   @db.VarChar(32)
+  timestamp               DateTime                 @db.Timestamptz(6)
+  previous_hash           String                   @db.VarChar(64)
+  integrity_hash          String                   @db.VarChar(64)
+  organization_id         String?                  @db.Uuid
+  user_id                 BigInt?
+  enterprise_organization enterprise_organization? @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_tamperevi_organization_id_a815daf7_fk_enterpris")
+  accounts_customuser     accounts_customuser?     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_tamperevi_user_id_f770d8ba_fk_accounts_")
+
+  @@index([organization_id, timestamp], map: "enterprise__organiz_ad74b9_idx")
+  @@index([organization_id], map: "enterprise_tamperevidentauditrecord_organization_id_a815daf7")
+  @@index([user_id], map: "enterprise_tamperevidentauditrecord_user_id_f770d8ba")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model privacy_gateway_agentapproval {
+  id                             String                         @id @db.Uuid
+  status                         String                         @db.VarChar(16)
+  snapshot_hash                  String                         @db.VarChar(64)
+  expires_at                     DateTime                       @db.Timestamptz(6)
+  reason                         String                         @db.VarChar(500)
+  created_at                     DateTime                       @db.Timestamptz(6)
+  decided_at                     DateTime?                      @db.Timestamptz(6)
+  execution_id                   String                         @unique @db.Uuid
+  reviewer_id                    BigInt?
+  privacy_gateway_agentexecution privacy_gateway_agentexecution @relation(fields: [execution_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_agen_execution_id_41ad8625_fk_privacy_g")
+  accounts_customuser            accounts_customuser?           @relation(fields: [reviewer_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_agen_reviewer_id_6940e38b_fk_accounts_")
+
+  @@index([reviewer_id], map: "privacy_gateway_agentapproval_reviewer_id_6940e38b")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model privacy_gateway_agentexecution {
+  id                                       String                                     @id @db.Uuid
+  operation                                String                                     @db.VarChar(16)
+  purpose                                  String                                     @db.VarChar(64)
+  provider                                 String                                     @db.VarChar(24)
+  fields                                   Json
+  privacy_mode                             String                                     @db.VarChar(24)
+  state                                    String                                     @db.VarChar(24)
+  decision                                 String                                     @db.VarChar(32)
+  error_code                               String                                     @db.VarChar(64)
+  idempotency_key                          String                                     @db.Uuid
+  request_hash                             String                                     @db.VarChar(64)
+  credential_fingerprint                   String                                     @db.VarChar(64)
+  summary                                  Json
+  response_text                            String
+  step_count                               Int                                        @db.SmallInt
+  retry_count                              Int                                        @db.SmallInt
+  attempt_id                               String?                                    @db.Uuid
+  created_at                               DateTime                                   @db.Timestamptz(6)
+  started_at                               DateTime?                                  @db.Timestamptz(6)
+  deadline_at                              DateTime?                                  @db.Timestamptz(6)
+  completed_at                             DateTime?                                  @db.Timestamptz(6)
+  agent_id                                 String                                     @db.Uuid
+  document_id                              String?                                    @db.Uuid
+  organization_id                          String                                     @db.Uuid
+  requested_by_id                          BigInt
+  response_expires_at                      DateTime?                                  @db.Timestamptz(6)
+  default_task_id                          String                                     @db.VarChar(64)
+  privacy_gateway_agentapproval            privacy_gateway_agentapproval?
+  privacy_gateway_registeredagent          privacy_gateway_registeredagent            @relation(fields: [agent_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_agen_agent_id_349e7eec_fk_privacy_g")
+  ai_engine_protecteddocument              ai_engine_protecteddocument?               @relation(fields: [document_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_agen_document_id_c2faf0c4_fk_ai_engine")
+  enterprise_organization                  enterprise_organization                    @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_agen_organization_id_7d9286ab_fk_enterpris")
+  accounts_customuser                      accounts_customuser                        @relation(fields: [requested_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_agen_requested_by_id_7b1b84b4_fk_accounts_")
+  privacy_gateway_agentexecution_documents privacy_gateway_agentexecution_documents[]
+  privacy_gateway_agentmessage             privacy_gateway_agentmessage[]
+
+  @@unique([agent_id, idempotency_key], map: "gateway_execution_idempotency")
+  @@index([organization_id, state, created_at], map: "privacy_gat_organiz_1c6c45_idx")
+  @@index([agent_id], map: "privacy_gateway_agentexecution_agent_id_349e7eec")
+  @@index([document_id], map: "privacy_gateway_agentexecution_document_id_c2faf0c4")
+  @@index([organization_id], map: "privacy_gateway_agentexecution_organization_id_7d9286ab")
+  @@index([requested_by_id], map: "privacy_gateway_agentexecution_requested_by_id_7b1b84b4")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model privacy_gateway_agentmessage {
+  id                             String                         @id @db.Uuid
+  sequence                       Int                            @db.SmallInt
+  sender_agent_id                String                         @db.VarChar(32)
+  receiver_agent_id              String                         @db.VarChar(32)
+  task_type                      String                         @db.VarChar(32)
+  input_reference                String                         @db.VarChar(80)
+  output_reference               String                         @db.VarChar(80)
+  status                         String                         @db.VarChar(24)
+  evidence_references            Json
+  timestamp                      DateTime                       @db.Timestamptz(6)
+  execution_id                   String                         @db.Uuid
+  privacy_gateway_agentexecution privacy_gateway_agentexecution @relation(fields: [execution_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_agen_execution_id_b83eaea7_fk_privacy_g")
+
+  @@unique([execution_id, sequence], map: "gateway_message_sequence")
+  @@index([execution_id], map: "privacy_gateway_agentmessage_execution_id_b83eaea7")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model privacy_gateway_agentpolicy {
+  id                         String                  @id @db.Uuid
+  name                       String                  @db.VarChar(120)
+  permitted_purposes         Json
+  allowed_providers          Json
+  allowed_classifications    Json
+  allowed_fields             Json
+  protection_action          String                  @db.VarChar(24)
+  risk_threshold             Int                     @db.SmallInt
+  require_approval           Boolean
+  created_at                 DateTime                @db.Timestamptz(6)
+  created_by_id              BigInt
+  organization_id            String                  @db.Uuid
+  max_document_age_days      Int
+  response_retention_minutes Int
+  allowed_departments        Json
+  accounts_customuser        accounts_customuser     @relation(fields: [created_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_agen_created_by_id_eb1413ed_fk_accounts_")
+  enterprise_organization    enterprise_organization @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_agen_organization_id_e7278142_fk_enterpris")
+
+  @@unique([organization_id, name], map: "gateway_unique_policy_name")
+  @@index([created_by_id], map: "privacy_gateway_agentpolicy_created_by_id_eb1413ed")
+  @@index([organization_id], map: "privacy_gateway_agentpolicy_organization_id_e7278142")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model privacy_gateway_defaultagentsetup {
+  organization_id         String                  @id @db.Uuid
+  created_at              DateTime                @db.Timestamptz(6)
+  created_by_id           BigInt
+  accounts_customuser     accounts_customuser     @relation(fields: [created_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_defa_created_by_id_65776264_fk_accounts_")
+  enterprise_organization enterprise_organization @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_defa_organization_id_edb1908d_fk_enterpris")
+
+  @@index([created_by_id], map: "privacy_gateway_defaultagentsetup_created_by_id_65776264")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model privacy_gateway_registeredagent {
+  id                             String                           @id @db.Uuid
+  name                           String                           @db.VarChar(120)
+  description                    String                           @db.VarChar(500)
+  agent_type                     String                           @db.VarChar(32)
+  status                         String                           @db.VarChar(24)
+  trust_level                    String                           @db.VarChar(16)
+  allowed_operations             Json
+  allowed_classifications        Json
+  allowed_sources                Json
+  allowed_providers              Json
+  permitted_purposes             Json
+  allowed_fields                 Json
+  rate_limit                     Int                              @db.SmallInt
+  credential_hash                String                           @db.VarChar(256)
+  created_at                     DateTime                         @db.Timestamptz(6)
+  last_execution_at              DateTime?                        @db.Timestamptz(6)
+  organization_id                String                           @db.Uuid
+  owner_id                       BigInt
+  credential_generation          Int
+  default_code                   String?                          @db.VarChar(64)
+  allowed_departments            Json
+  privacy_gateway_agentexecution privacy_gateway_agentexecution[]
+  enterprise_organization        enterprise_organization          @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_regi_organization_id_5079ded3_fk_enterpris")
+  accounts_customuser            accounts_customuser              @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_regi_owner_id_3905002a_fk_accounts_")
+
+  @@unique([organization_id, name], map: "gateway_unique_agent_name")
+  @@unique([organization_id, default_code], map: "gateway_unique_default_agent")
+  @@index([organization_id, status], map: "privacy_gat_organiz_eedadb_idx")
+  @@index([organization_id], map: "privacy_gateway_registeredagent_organization_id_5079ded3")
+  @@index([owner_id], map: "privacy_gateway_registeredagent_owner_id_3905002a")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model token_blacklist_blacklistedtoken {
+  id                               BigInt                           @id @default(autoincrement())
+  blacklisted_at                   DateTime                         @db.Timestamptz(6)
+  token_id                         BigInt                           @unique
+  token_blacklist_outstandingtoken token_blacklist_outstandingtoken @relation(fields: [token_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "token_blacklist_blacklistedtoken_token_id_3cc7fe56_fk")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model token_blacklist_outstandingtoken {
+  id                               BigInt                            @id @default(autoincrement())
+  token                            String
+  created_at                       DateTime?                         @db.Timestamptz(6)
+  expires_at                       DateTime                          @db.Timestamptz(6)
+  user_id                          BigInt?
+  jti                              String                            @unique(map: "token_blacklist_outstandingtoken_jti_hex_d9bdf6f7_uniq") @db.VarChar(255)
+  token_blacklist_blacklistedtoken token_blacklist_blacklistedtoken?
+  accounts_customuser              accounts_customuser?              @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "token_blacklist_outs_user_id_83bc629a_fk_accounts_")
+
+  @@index([jti], map: "token_blacklist_outstandingtoken_jti_hex_d9bdf6f7_like")
+  @@index([user_id], map: "token_blacklist_outstandingtoken_user_id_83bc629a")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model privacy_gateway_agentexecution_documents {
+  id                             BigInt                         @id @default(autoincrement())
+  agentexecution_id              String                         @db.Uuid
+  protecteddocument_id           String                         @db.Uuid
+  privacy_gateway_agentexecution privacy_gateway_agentexecution @relation(fields: [agentexecution_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_agen_agentexecution_id_55ef314f_fk_privacy_g")
+  ai_engine_protecteddocument    ai_engine_protecteddocument    @relation(fields: [protecteddocument_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_agen_protecteddocument_id_912db1ea_fk_ai_engine")
+
+  @@unique([agentexecution_id, protecteddocument_id], map: "privacy_gateway_agentexe_agentexecution_id_protec_73ea1c9d_uniq")
+  @@index([agentexecution_id], map: "privacy_gateway_agentexecu_agentexecution_id_55ef314f")
+  @@index([protecteddocument_id], map: "privacy_gateway_agentexecu_protecteddocument_id_912db1ea")
+}

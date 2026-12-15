@@ -26,6 +26,7 @@ class OrganizationMembership(models.Model):
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name='memberships')
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='enterprise_memberships')
     role = models.CharField(max_length=32, choices=Role.choices, default=Role.STANDARD_USER)
+    department = models.CharField(max_length=64, blank=True, default='', db_index=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
