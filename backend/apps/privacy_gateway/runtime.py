@@ -157,20 +157,38 @@ def _resolve_and_authorize_documents(user, organization, agent, payload):
         raise GatewayError('DOCUMENT_NOT_FOUND', 404)
     documents = [docs_by_id[doc_id] for doc_id in doc_ids]
 
-    membership = OrganizationMembership.objects.filter(
-        organization=organization, user=user, is_active=True,
-    ).first()
-    if not user.is_active or not membership or membership.role == 'READ_ONLY_AUDITOR':
+    from apps.enterprise.services.authorization import AuthorizationService
+
+    user_exec = AuthorizationService.authorize_user(user, organization, 'agent.execute')
+    if not user_exec.allowed:
         raise GatewayError('USER_AUTHORIZATION_DENIED', 403)
 
-    user_dept = _norm_dept(membership.department)
-    allowed_depts = {_norm_dept(d) for d in (agent.allowed_departments or []) if _norm_dept(d)}
-    if not user_dept or not allowed_depts or user_dept not in allowed_depts:
-        raise GatewayError('DEPARTMENT_ACCESS_DENIED', 403)
+    agent_exec = AuthorizationService.authorize_agent(
+        agent,
+        organization,
+        'agent.execute',
+        operation=payload.get('operation'),
+        provider=payload.get('provider'),
+        purpose=payload.get('purpose'),
+    )
+    if not agent_exec.allowed:
+        raise GatewayError(agent_exec.reason_code, 403)
+
     for doc in documents:
-        doc_dept = _norm_dept(doc.department)
-        if not doc_dept or doc_dept != user_dept or doc_dept not in allowed_depts:
+        u_doc = AuthorizationService.authorize_user(user, organization, 'document.read', resource=doc)
+        if not u_doc.allowed:
             raise GatewayError('DEPARTMENT_ACCESS_DENIED', 403)
+        a_doc = AuthorizationService.authorize_agent(
+            agent,
+            organization,
+            'document.read',
+            resource=doc,
+            operation=payload.get('operation'),
+            provider=payload.get('provider'),
+            purpose=payload.get('purpose'),
+        )
+        if not a_doc.allowed:
+            raise GatewayError(a_doc.reason_code, 403)
     return documents
 
 

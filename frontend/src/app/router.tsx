@@ -81,10 +81,10 @@ export const routes = [
   },
   {
     path: '/',
-    element: <Navigate to="/dashboard" replace />,
+    element: <Navigate to="/workspace" replace />,
   },
   {
     path: '*',
-    element: <Navigate to="/dashboard" replace />,
+    element: <Navigate to="/workspace" replace />,
   },
 ];

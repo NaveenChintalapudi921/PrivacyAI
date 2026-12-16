@@ -12,9 +12,10 @@ export const aiApi = {
   availability: (provider?: string) =>
     apiClient.get<ProviderAvailability>(`/ai/providers/availability/${provider ? `?provider=${provider}` : ''}`),
   config: () => apiClient.get('/ai/config/'),
-  upload: (file: File, onProgress?: (percent: number) => void, organizationId?: string) => {
+  upload: (file: File, onProgress?: (percent: number) => void, organizationId?: string, department?: string) => {
     const form = new FormData();
     form.append('file', file);
+    if (department) form.append('department', department);
     return apiClient.post<{ document: ProtectedDocument; job: AIJob }>('/ai/documents/upload/', form, {
       headers: { 'Content-Type': 'multipart/form-data', ...(organizationId ? { 'X-Organization-ID': organizationId } : {}) },
       onUploadProgress: (event: { loaded: number; total?: number }) => {

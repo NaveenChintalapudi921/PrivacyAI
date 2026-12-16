@@ -203,6 +203,16 @@ def ai_config(request):
 @permission_classes([IsAuthenticated])
 @parser_classes([MultiPartParser, FormParser])
 def upload_document(request):
+    organization = get_request_organization(request)
+    dept = (request.data.get('department') or '').strip().lower() if hasattr(request, 'data') else ''
+    if organization is not None:
+        from apps.enterprise.services.authorization import AuthorizationService
+        auth_decision = AuthorizationService.authorize_user(
+            request.user, organization, 'document.upload', department=dept
+        )
+        if not auth_decision.allowed:
+            return Response({'error_code': auth_decision.reason_code}, status=status.HTTP_403_FORBIDDEN)
+
     upload = request.FILES.get('file')
     if not upload:
         return Response({'error_code': 'DOCUMENT_INVALID'}, status=status.HTTP_400_BAD_REQUEST)
@@ -220,6 +230,7 @@ def upload_document(request):
         user=request.user,
         job=job,
         organization=organization,
+        department=dept,
         original_file_reference=reference,
         original_filename=upload.name,
         file_type=file_type,
@@ -236,11 +247,15 @@ def upload_document(request):
 @permission_classes([IsAuthenticated])
 def document_list(request):
     organization = get_request_organization(request)
-    documents = ProtectedDocument.objects.filter(user=request.user).select_related('job', 'analysis').order_by('-created_at')
     if organization:
-        documents = documents.filter(organization=organization)
+        from apps.enterprise.services.authorization import AuthorizationService
+        qs = ProtectedDocument.objects.filter(organization=organization).select_related('job', 'analysis').order_by('-created_at')
+        documents = [
+            doc for doc in qs
+            if AuthorizationService.authorize_user(request.user, organization, 'document.read', resource=doc).allowed
+        ]
     else:
-        documents = documents.filter(organization__isnull=True)
+        documents = ProtectedDocument.objects.filter(user=request.user, organization__isnull=True).select_related('job', 'analysis').order_by('-created_at')
     return Response({'results': ProtectedDocumentSerializer(documents, many=True).data})
 
 
@@ -274,10 +289,18 @@ def document_detail(request, document_id):
         organization = get_request_organization(request)
         document = ProtectedDocument.objects.get(
             id=document_id,
-            user=request.user,
             organization=organization,
         )
     except ProtectedDocument.DoesNotExist:
+        return Response({'error_code': 'DOCUMENT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
+    if organization is not None:
+        from apps.enterprise.services.authorization import AuthorizationService
+        auth_decision = AuthorizationService.authorize_user(
+            request.user, organization, 'document.read', resource=document
+        )
+        if not auth_decision.allowed:
+            return Response({'error_code': auth_decision.reason_code}, status=status.HTTP_403_FORBIDDEN)
+    elif document.user_id != request.user.id:
         return Response({'error_code': 'DOCUMENT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
     return Response(ProtectedDocumentSerializer(document).data)
 

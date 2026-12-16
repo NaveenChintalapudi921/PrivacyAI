@@ -1,6 +1,7 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider        = "prisma-client"
+  output          = "../generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -41,6 +42,8 @@ model accounts_customuser {
   enterprise_privacyincident_enterprise_privacyincident_assignee_idToaccounts_customuser   enterprise_privacyincident[]           @relation("enterprise_privacyincident_assignee_idToaccounts_customuser")
   enterprise_privacyincident_enterprise_privacyincident_created_by_idToaccounts_customuser enterprise_privacyincident[]           @relation("enterprise_privacyincident_created_by_idToaccounts_customuser")
   enterprise_privacypolicy                                                                 enterprise_privacypolicy[]
+  enterprise_roleassignment_enterprise_roleassignment_assigned_by_idToaccounts_customuser  enterprise_roleassignment[]            @relation("enterprise_roleassignment_assigned_by_idToaccounts_customuser")
+  enterprise_roleassignment_enterprise_roleassignment_user_idToaccounts_customuser         enterprise_roleassignment[]            @relation("enterprise_roleassignment_user_idToaccounts_customuser")
   enterprise_tamperevidentauditrecord                                                      enterprise_tamperevidentauditrecord[]
   privacy_gateway_agentapproval                                                            privacy_gateway_agentapproval[]
   privacy_gateway_agentexecution                                                           privacy_gateway_agentexecution[]
@@ -537,6 +540,8 @@ model enterprise_organization {
   enterprise_policyevaluation         enterprise_policyevaluation[]
   enterprise_privacyincident          enterprise_privacyincident[]
   enterprise_privacypolicy            enterprise_privacypolicy[]
+  enterprise_role                     enterprise_role[]
+  enterprise_roleassignment           enterprise_roleassignment[]
   enterprise_tamperevidentauditrecord enterprise_tamperevidentauditrecord[]
   privacy_gateway_agentexecution      privacy_gateway_agentexecution[]
   privacy_gateway_agentpolicy         privacy_gateway_agentpolicy[]
@@ -846,6 +851,7 @@ model privacy_gateway_registeredagent {
   credential_generation          Int
   default_code                   String?                          @db.VarChar(64)
   allowed_departments            Json
+  enterprise_roleassignment      enterprise_roleassignment[]
   privacy_gateway_agentexecution privacy_gateway_agentexecution[]
   enterprise_organization        enterprise_organization          @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_regi_organization_id_5079ded3_fk_enterpris")
   accounts_customuser            accounts_customuser              @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "privacy_gateway_regi_owner_id_3905002a_fk_accounts_")
@@ -894,4 +900,86 @@ model privacy_gateway_agentexecution_documents {
   @@unique([agentexecution_id, protecteddocument_id], map: "privacy_gateway_agentexe_agentexecution_id_protec_73ea1c9d_uniq")
   @@index([agentexecution_id], map: "privacy_gateway_agentexecu_agentexecution_id_55ef314f")
   @@index([protecteddocument_id], map: "privacy_gateway_agentexecu_protecteddocument_id_912db1ea")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_permission {
+  id                        String                      @id @db.Uuid
+  code                      String                      @unique @db.VarChar(64)
+  name                      String                      @db.VarChar(120)
+  category                  String                      @db.VarChar(32)
+  description               String
+  enterprise_rolepermission enterprise_rolepermission[]
+
+  @@index([code], map: "enterprise_permission_code_9c6ffa4a_like")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_role {
+  id                        String                      @id @db.Uuid
+  code                      String                      @unique(map: "enterprise_unique_system_role_code", where: raw("(organization_id IS NULL)")) @db.VarChar(64)
+  name                      String                      @db.VarChar(120)
+  description               String
+  identity_type             String                      @db.VarChar(16)
+  responsibilities          Json
+  is_system                 Boolean
+  created_at                DateTime                    @db.Timestamptz(6)
+  organization_id           String?                     @db.Uuid
+  enterprise_organization   enterprise_organization?    @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_role_organization_id_e43f8404_fk_enterpris")
+  enterprise_roleassignment enterprise_roleassignment[]
+  enterprise_rolepermission enterprise_rolepermission[]
+
+  @@unique([organization_id, code], map: "enterprise_unique_org_role_code", where: raw("(organization_id IS NOT NULL)"))
+  @@index([organization_id], map: "enterprise_role_organization_id_e43f8404")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_roleassignment {
+  id                                                                                String                           @id @db.Uuid
+  department                                                                        String                           @db.VarChar(64)
+  status                                                                            String                           @db.VarChar(16)
+  expires_at                                                                        DateTime?                        @db.Timestamptz(6)
+  created_at                                                                        DateTime                         @db.Timestamptz(6)
+  updated_at                                                                        DateTime                         @db.Timestamptz(6)
+  agent_id                                                                          String?                          @db.Uuid
+  assigned_by_id                                                                    BigInt?
+  organization_id                                                                   String                           @db.Uuid
+  role_id                                                                           String                           @db.Uuid
+  user_id                                                                           BigInt?
+  privacy_gateway_registeredagent                                                   privacy_gateway_registeredagent? @relation(fields: [agent_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_roleassig_agent_id_7509dbb0_fk_privacy_g")
+  accounts_customuser_enterprise_roleassignment_assigned_by_idToaccounts_customuser accounts_customuser?             @relation("enterprise_roleassignment_assigned_by_idToaccounts_customuser", fields: [assigned_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_roleassig_assigned_by_id_b55c1c44_fk_accounts_")
+  enterprise_organization                                                           enterprise_organization          @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_roleassig_organization_id_734db6f5_fk_enterpris")
+  enterprise_role                                                                   enterprise_role                  @relation(fields: [role_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_roleassig_role_id_6ea15d84_fk_enterpris")
+  accounts_customuser_enterprise_roleassignment_user_idToaccounts_customuser        accounts_customuser?             @relation("enterprise_roleassignment_user_idToaccounts_customuser", fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_roleassig_user_id_7fcdc458_fk_accounts_")
+
+  @@unique([organization_id, agent_id, role_id, department], map: "enterprise_unique_agent_role_assignment", where: raw("(agent_id IS NOT NULL)"))
+  @@unique([organization_id, user_id, role_id, department], map: "enterprise_unique_human_role_assignment", where: raw("(user_id IS NOT NULL)"))
+  @@index([agent_id], map: "enterprise_roleassignment_agent_id_7509dbb0")
+  @@index([assigned_by_id], map: "enterprise_roleassignment_assigned_by_id_b55c1c44")
+  @@index([department], map: "enterprise_roleassignment_department_9f243f64")
+  @@index([department], map: "enterprise_roleassignment_department_9f243f64_like")
+  @@index([organization_id], map: "enterprise_roleassignment_organization_id_734db6f5")
+  @@index([role_id], map: "enterprise_roleassignment_role_id_6ea15d84")
+  @@index([user_id], map: "enterprise_roleassignment_user_id_7fcdc458")
+  @@index([agent_id, organization_id, status, department], map: "idx_ra_agent_org_status_dept")
+  @@index([organization_id, status], map: "idx_ra_org_status")
+  @@index([user_id, organization_id, status, department], map: "idx_ra_user_org_status_dept")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model enterprise_rolepermission {
+  id                    String                @id @db.Uuid
+  created_at            DateTime              @db.Timestamptz(6)
+  permission_id         String                @db.Uuid
+  role_id               String                @db.Uuid
+  enterprise_permission enterprise_permission @relation(fields: [permission_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_rolepermi_permission_id_e6c77fa7_fk_enterpris")
+  enterprise_role       enterprise_role       @relation(fields: [role_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enterprise_rolepermi_role_id_662fe1ca_fk_enterpris")
+
+  @@unique([role_id, permission_id], map: "enterprise_unique_role_permission")
+  @@index([permission_id], map: "enterprise_rolepermission_permission_id_e6c77fa7")
+  @@index([role_id], map: "enterprise_rolepermission_role_id_662fe1ca")
 }

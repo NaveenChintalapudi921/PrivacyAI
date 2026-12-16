@@ -20,15 +20,15 @@ export function MetricCard({
   description,
 }: MetricCardProps) {
   return (
-    <div className="surface min-w-0 p-5">
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-colors dark:border-slate-800 dark:bg-slate-800/80">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-slate-400">{title}</p>
-          <p className="mt-3 break-words text-2xl font-semibold tracking-tight text-slate-100">{value}</p>
+          <p className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">{title}</p>
+          <p className="mt-2.5 break-words text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">{value}</p>
         </div>
-        {icon && <div className="rounded-lg bg-blue-500/10 p-2 text-blue-400">{icon}</div>}
+        {icon && <div className="rounded-lg border border-indigo-500/20 bg-indigo-500/10 p-2 text-indigo-600 dark:text-indigo-400">{icon}</div>}
       </div>
-      {description && <p className="mt-3 text-xs leading-relaxed text-slate-400">{description}</p>}
+      {description && <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-400">{description}</p>}
       {status && statusLabel && (
         <div className="mt-4">
           <StatusBadge status={status} label={statusLabel} />

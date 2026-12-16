@@ -47,7 +47,7 @@ class AgentSerializer(StrictSerializerMixin, serializers.ModelSerializer):
         fields = (
             'id', 'organization', 'owner', 'name', 'description', 'agent_type',
             'status', 'default_code', 'trust_level', 'allowed_operations', 'allowed_classifications',
-            'allowed_sources', 'allowed_providers', 'permitted_purposes', 'allowed_fields',
+            'allowed_sources', 'allowed_providers', 'permitted_purposes', 'allowed_fields', 'allowed_departments',
             'rate_limit', 'created_at', 'last_execution_at',
         )
         read_only_fields = ('id', 'organization', 'owner', 'default_code', 'created_at', 'last_execution_at')

@@ -4,9 +4,11 @@ import { Bot, ClipboardCheck, FileCheck2, FileSearch, ShieldAlert, Upload } from
 import { aiApi } from '@services/api/aiApi';
 import { agentApi } from '@services/api/agentApi';
 import { enterpriseApi } from '@services/api/enterpriseApi';
+import { useCurrentUser } from '@hooks/useAuth';
 import { useActiveOrganization } from '@services/organization';
 import { PageHeader, PageContainer } from '@components/layout/PageLayout';
 import { LoadingSpinner } from '@components/shared/LoadingSpinner';
+import { LoadingSkeleton } from '@components/shared/LoadingSkeleton';
 import { ErrorState } from '@components/shared/ErrorState';
 import { EmptyState } from '@components/shared/EmptyState';
 import { MetricCard } from '@components/shared/MetricCard';
@@ -14,6 +16,8 @@ import { DataTable } from '@components/shared/DataTable';
 
 export function DashboardPage() {
   const organizationId = useActiveOrganization();
+  const currentUser = useCurrentUser();
+  const displayName = currentUser.data?.data?.first_name || currentUser.data?.data?.username || currentUser.data?.data?.email;
   const analytics = useQuery({
     queryKey: ['privacyDashboard', organizationId], queryFn: () => enterpriseApi.analytics(),
     enabled: !!organizationId, refetchInterval: 30_000,
@@ -46,27 +50,34 @@ export function DashboardPage() {
   ];
 
   return <PageContainer>
-    <PageHeader title="Your privacy, at a glance" subtitle="Protect confidential documents, review privacy risks and work safely with AI agents."
-      action={<Link to="/ai-processing" className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-500"><Upload className="h-4 w-4" />Upload and analyze document</Link>} />
+    <PageHeader
+      title={displayName ? `Welcome back, ${displayName}` : 'Your privacy, at a glance'}
+      subtitle="Protect confidential documents, review privacy risks and work safely with AI agents."
+      action={<Link to="/ai-processing" className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-indigo-500"><Upload className="h-4 w-4" />Upload and analyze document</Link>}
+    />
     <div className="page-content space-y-6">
       {!organizationId ? <EmptyState title="Choose your organization" description="Select an organization above, or create or join one to start protecting documents." /> : <>
-        <section className="surface flex flex-wrap items-center justify-between gap-4 p-5">
-          <div><h2 className="font-semibold">From confidential document to protected output</h2><p className="mt-2 text-sm text-slate-400">Upload, inspect, protect and verify. Sensitive tasks pause for authorized approval.</p></div>
-          <Link to="/workspace" className="text-sm text-blue-300">Choose a privacy-aware agent</Link>
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-800/80">
+          <div><h2 className="font-semibold text-slate-900 dark:text-slate-100">From confidential document to protected output</h2><p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">Upload, inspect, protect and verify. Sensitive tasks pause for authorized approval.</p></div>
+          <Link to="/workspace" className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2 text-sm font-medium text-indigo-600 hover:bg-indigo-500/20 dark:text-indigo-300">Choose a privacy-aware agent</Link>
         </section>
-        <p className="text-xs text-slate-400">Document metrics cover this organization. Agent metrics follow your permissions. Unavailable data is never counted as zero.</p>
-        {(analytics.isLoading || agents.isLoading) && <LoadingSpinner text="Loading privacy overview..." />}
+        <p className="text-xs text-slate-500 dark:text-slate-400">Document metrics cover this organization. Agent metrics follow your permissions. Unavailable data is never counted as zero.</p>
+        {(analytics.isLoading || agents.isLoading) && (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => <LoadingSkeleton key={i} variant="card" />)}
+          </div>
+        )}
         {analytics.isError && <ErrorState title="Privacy overview unavailable" message="Organization processing totals could not be loaded." retry={() => void analytics.refetch()} />}
         {agents.isError && <ErrorState title="Agent overview unavailable" message="Agent activity totals could not be loaded." retry={() => void agents.refetch()} />}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {metrics.map(({ title, value, icon: Icon }) => <MetricCard key={title} title={title} value={value ?? 'Not available'} icon={<Icon className="h-5 w-5" />} />)}
         </div>
         <section className="surface space-y-3 p-5" aria-label="Privacy risk overview">
-          <h2 className="font-semibold">Privacy risk overview</h2>
-          <p className="text-sm text-slate-400">Rule-based risk bands from recorded document analyses, not scientifically calibrated probabilities.</p>
+          <h2 className="font-semibold text-slate-900 dark:text-slate-100">Privacy risk overview</h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400">Rule-based risk bands from recorded document analyses, not scientifically calibrated probabilities.</p>
           {risk && Object.keys(risk).length > 0 ? <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {Object.entries(risk).map(([band, count]) => <div key={band} className="rounded-lg border border-slate-700 p-3"><dt className="text-xs text-slate-400">{band}</dt><dd className="mt-1 text-xl font-semibold">{count}</dd></div>)}
-          </dl> : <p className="text-sm text-slate-400">{risk ? 'No privacy analyses yet. Start in Privacy Studio.' : 'Risk overview not available.'}</p>}
+            {Object.entries(risk).map(([band, count]) => <div key={band} className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900/40"><dt className="text-xs font-medium text-slate-500 dark:text-slate-400">{band}</dt><dd className="mt-1 text-xl font-semibold text-slate-900 dark:text-slate-100">{count}</dd></div>)}
+          </dl> : <p className="text-sm text-slate-600 dark:text-slate-400">{risk ? 'No privacy analyses yet. Start in Privacy Studio.' : 'Risk overview not available.'}</p>}
         </section>
         <section id="recent-documents" className="space-y-4">
           <div className="flex items-center justify-between"><h2 className="font-semibold">Your recent documents</h2><Link to="/documents" className="text-sm">All documents</Link></div>

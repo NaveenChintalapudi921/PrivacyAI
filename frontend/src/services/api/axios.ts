@@ -35,6 +35,7 @@ class ApiClient {
   constructor(baseURL: string) {
     this.client = axios.create({
       baseURL,
+      withCredentials: true,
       headers: {
         'Content-Type': 'application/json',
       },
@@ -45,6 +46,10 @@ class ApiClient {
       const token = await getSupabaseAccessToken();
       if (token && config.headers) {
         config.headers.set('Authorization', `Bearer ${token}`);
+      }
+      const csrfMatch = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+      if (csrfMatch && config.headers && !config.headers.has('X-CSRFToken')) {
+        config.headers.set('X-CSRFToken', decodeURIComponent(csrfMatch[1]));
       }
       if (organizationId && config.headers && !config.headers.has('X-Organization-ID')) {
         config.headers.set('X-Organization-ID', organizationId);

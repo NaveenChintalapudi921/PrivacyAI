@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
 import {
-  Activity, ClipboardCheck, FileCheck2, FileText, LayoutDashboard, Menu,
-  ScrollText, Shield, Users, X, type LucideIcon,
+  Activity, Bell, ChevronLeft, ChevronRight, ClipboardCheck, FileCheck2, FileText, LayoutDashboard, Menu,
+  Moon, ScrollText, Shield, Sun, Users, X, type LucideIcon,
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useCurrentUser } from '@hooks/useAuth';
+import { useTheme } from '@hooks/useTheme';
 import { enterpriseApi } from '@services/api/enterpriseApi';
 import { useActiveOrganization } from '@services/organization';
 import type { OrganizationRole } from '../../types/enterprise';
@@ -16,18 +17,20 @@ type NavigationItem = { label: string; path: string; icon: LucideIcon; roles?: O
 const reviewers: OrganizationRole[] = ['ORGANIZATION_ADMIN', 'PRIVACY_OFFICER'];
 const securityRoles: OrganizationRole[] = [...reviewers, 'SECURITY_ANALYST', 'READ_ONLY_AUDITOR'];
 const navigationItems: Array<{ section: string; items: NavigationItem[] }> = [
-  { section: 'Privacy workspace', items: [
+  { section: 'Workspace', items: [
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-    { label: 'Privacy Studio', path: '/ai-processing', icon: FileCheck2 },
-    { label: 'My Protected Documents', path: '/protected-documents', icon: FileCheck2 },
     { label: 'Agent Workspace', path: '/workspace', icon: Shield },
     { label: 'Documents', path: '/documents', icon: FileText },
+    { label: 'Privacy Studio', path: '/ai-processing', icon: FileCheck2 },
+    { label: 'My Protected Documents', path: '/protected-documents', icon: FileCheck2 },
     { label: 'Demo Documents', path: '/demo-documents', icon: FileText },
+  ] },
+  { section: 'Governance', items: [
     { label: 'Approvals', path: '/approvals', icon: ClipboardCheck },
     { label: 'Privacy Reports', path: '/reports', icon: ScrollText },
     { label: 'Activity History', path: '/activity', icon: Activity },
   ] },
-  { section: 'Organization', items: [
+  { section: 'Administration', items: [
     { label: 'Members & Permissions', path: '/enterprise?tab=Members', icon: Users },
     { label: 'Policy Management', path: '/enterprise?tab=Policies', icon: Shield, roles: securityRoles },
     { label: 'Agent Administration', path: '/agents?tab=Command%20Center', icon: Shield, roles: ['ORGANIZATION_ADMIN'] },
@@ -37,9 +40,11 @@ const navigationItems: Array<{ section: string; items: NavigationItem[] }> = [
 interface AppSidebarProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
 }
 
-export function AppSidebar({ open = true, onOpenChange }: AppSidebarProps) {
+export function AppSidebar({ open = true, onOpenChange, collapsed = false, onCollapsedChange }: AppSidebarProps) {
   const location = useLocation();
   const organizationId = useActiveOrganization();
   const user = useCurrentUser();
@@ -87,21 +92,31 @@ export function AppSidebar({ open = true, onOpenChange }: AppSidebarProps) {
   return (
     <>
       {open && <div aria-hidden="true" onClick={() => onOpenChange?.(false)} className="fixed inset-0 z-40 bg-slate-950/70 lg:hidden" />}
-      <aside ref={sidebar} aria-label="Main navigation" className={`fixed inset-y-0 left-0 z-50 flex h-[100dvh] w-64 flex-col border-r border-slate-700 bg-[#111c2f] transition-transform lg:visible lg:translate-x-0 ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}>
-        <div className="flex h-[76px] shrink-0 items-center justify-between px-5">
-          <Link to="/dashboard" onClick={() => onOpenChange?.(false)} className="flex items-center gap-3 text-slate-50 hover:text-white">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-blue-500/30 bg-blue-500/10"><Shield className="h-6 w-6 text-blue-400" /></span>
-            <span><span className="block text-base font-semibold tracking-tight">PrivacyShield AI</span><span className="block text-[10px] tracking-[0.16em] text-slate-400">PRIVACY WORKSPACE</span></span>
+      <aside ref={sidebar} aria-label="Main navigation" className={`fixed inset-y-0 left-0 z-50 flex h-[100dvh] flex-col border-r border-slate-200 bg-white transition-all duration-200 dark:border-slate-800 dark:bg-[#0d1526] lg:visible lg:translate-x-0 ${collapsed ? 'w-20' : 'w-64'} ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}>
+        <div className="flex h-[72px] shrink-0 items-center justify-between border-b border-slate-200/80 px-4 dark:border-slate-800/80">
+          <Link to="/dashboard" onClick={() => onOpenChange?.(false)} className="flex items-center gap-3 overflow-hidden text-slate-900 hover:text-indigo-600 dark:text-slate-50 dark:hover:text-white">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-indigo-500/30 bg-indigo-500/10"><Shield className="h-5 w-5 text-indigo-500 dark:text-indigo-400" /></span>
+            {!collapsed && <span><span className="block text-sm font-semibold tracking-tight">PrivacyShield AI</span><span className="block text-[10px] tracking-[0.14em] text-slate-500 dark:text-slate-400">ENTERPRISE GOVERNANCE</span></span>}
           </Link>
-          <button type="button" aria-label="Dismiss navigation" onClick={() => onOpenChange?.(false)} className="rounded-lg p-1 text-slate-400 lg:hidden"><X className="h-5 w-5" /></button>
+          <button type="button" aria-label="Dismiss navigation" onClick={() => onOpenChange?.(false)} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 lg:hidden"><X className="h-5 w-5" /></button>
+          {onCollapsedChange && (
+            <button
+              type="button"
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              onClick={() => onCollapsedChange(!collapsed)}
+              className="hidden rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 lg:inline-flex"
+            >
+              {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+            </button>
+          )}
         </div>
-        <nav id="primary-navigation" className="flex-1 space-y-7 overflow-y-auto px-3 py-5">
+        <nav id="primary-navigation" className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
           {navigationItems.map((group) => {
             const items = group.items.filter((item) => !item.roles || (!!role && item.roles.includes(role)));
             if (!items.length) return null;
             return (
             <div key={group.section}>
-              <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">{group.section}</p>
+              {!collapsed && <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">{group.section}</p>}
               <ul className="space-y-1">
                 {items.map((item) => {
                   const target = new URL(item.path, window.location.origin);
@@ -109,18 +124,20 @@ export function AppSidebar({ open = true, onOpenChange }: AppSidebarProps) {
                   const selected = location.pathname === target.pathname && (!itemTab || itemTab === activeTab) && (target.hash ? target.hash === location.hash : !location.hash);
                   const Icon = item.icon;
                   return <li key={item.label}>
-                    <Link to={item.path} aria-current={selected ? 'page' : undefined} onClick={() => onOpenChange?.(false)}
-                      className={`relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium ${selected ? 'bg-blue-500/10 text-blue-200 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-blue-400' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'}`}>
-                      <Icon className={`h-[18px] w-[18px] shrink-0 ${selected ? 'text-blue-400' : ''}`} />{item.label}
+                    <Link to={item.path} title={collapsed ? item.label : undefined} aria-current={selected ? 'page' : undefined} onClick={() => onOpenChange?.(false)}
+                      className={`relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors ${collapsed ? 'justify-center' : ''} ${selected ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-200 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-indigo-500 dark:before:bg-indigo-400' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/80 dark:hover:text-slate-100'}`}>
+                      <Icon className={`h-[18px] w-[18px] shrink-0 ${selected ? 'text-indigo-600 dark:text-indigo-400' : ''}`} />{!collapsed && <span>{item.label}</span>}
                     </Link>
                   </li>;
                 })}
               </ul>
             </div>
           ); })}
-          {memberships.isError && <p role="status" className="px-3 text-xs text-amber-300">Security navigation unavailable. <button className="underline" onClick={() => void memberships.refetch()}>Retry</button></p>}
+          {memberships.isError && !collapsed && <p role="status" className="px-3 text-xs text-amber-600 dark:text-amber-300">Security navigation unavailable. <button className="underline" onClick={() => void memberships.refetch()}>Retry</button></p>}
         </nav>
-        <div className="px-5 py-5 text-xs leading-relaxed text-slate-500">Document protection.<br />Policy-controlled release.</div>
+        <div className="border-t border-slate-200/80 px-5 py-4 text-xs leading-relaxed text-slate-500 dark:border-slate-800/80">
+          {!collapsed ? <>Document protection.<br />Policy-controlled release.</> : <span className="block text-center">PS</span>}
+        </div>
       </aside>
     </>
   );
@@ -133,23 +150,43 @@ interface AppHeaderProps {
 
 export function AppHeader({ sidebarOpen = true, onSidebarOpenChange }: AppHeaderProps) {
   const location = useLocation();
+  const { theme, toggleTheme } = useTheme();
   const title = location.pathname === '/agents'
     ? `Agentic security / ${new URLSearchParams(location.search).get('tab') || 'Command Center'}`
     : location.pathname === '/enterprise'
     ? `Enterprise / ${new URLSearchParams(location.search).get('tab') || 'Dashboard'}`
-    : ({ '/workspace': 'Agent Workspace', '/demo-documents': 'Demo Documents', '/dashboard': 'Privacy Dashboard', '/ai-processing': 'Privacy Studio', '/protected-documents': 'My Protected Documents', '/documents': 'Documents', '/reports': 'Privacy Reports', '/approvals': 'Approvals', '/activity': 'Activity History', '/system-status': 'System Status' }[location.pathname] || 'Workspace');
+    : ({ '/workspace': 'Agent Workspace', '/demo-documents': 'Demo Documents', '/dashboard': 'Overview', '/ai-processing': 'Privacy Studio', '/protected-documents': 'My Protected Documents', '/documents': 'Documents', '/reports': 'Privacy Reports', '/approvals': 'Approvals', '/activity': 'Audit & Monitoring', '/system-status': 'System Status' }[location.pathname] || 'Workspace');
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-700/70 bg-slate-900/95">
+    <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-sm dark:border-slate-800/80 dark:bg-slate-900/95">
       <div className="flex h-[72px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-3">
           <button type="button" aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={sidebarOpen} aria-controls="primary-navigation"
-            onClick={() => onSidebarOpenChange?.(!sidebarOpen)} className="rounded-lg border border-slate-700 p-2 text-slate-400 lg:hidden">
+            onClick={() => onSidebarOpenChange?.(!sidebarOpen)} className="rounded-lg border border-slate-300 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 lg:hidden">
             {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
-          <p className="truncate text-xs text-slate-400 sm:text-sm">{title}</p>
+          <div className="flex min-w-0 items-center gap-2 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
+            <Link to="/dashboard" className="hidden font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 sm:inline">PrivacyShield</Link>
+            <span className="hidden text-slate-400 dark:text-slate-600 sm:inline">/</span>
+            <p className="truncate font-medium text-slate-900 dark:text-slate-100">{title}</p>
+          </div>
         </div>
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           {!['/enterprise', '/agents', '/workspace'].includes(location.pathname) && <OrganizationSelector />}
+          <Link
+            to="/approvals"
+            aria-label="Approvals and notifications"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+          >
+            <Bell className="h-4 w-4" />
+          </Link>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+          >
+            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
           <UserProfileMenu />
         </div>
       </div>

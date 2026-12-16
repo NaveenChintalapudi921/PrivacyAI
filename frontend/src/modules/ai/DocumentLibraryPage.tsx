@@ -14,6 +14,7 @@ export function DocumentLibraryPage({ reportsOnly = false, protectedOnly = false
   const organizationId = useActiveOrganization();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [starting, setStarting] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
@@ -24,6 +25,7 @@ export function DocumentLibraryPage({ reportsOnly = false, protectedOnly = false
   });
   const rows = documents.data?.data.results.filter((item) =>
     (!(reportsOnly || protectedOnly) || !!item.verification_status) &&
+    (statusFilter === 'ALL' || (item.job_status || 'UPLOADED') === statusFilter) &&
     item.original_filename.toLowerCase().includes(search.toLowerCase()),
   ) || [];
   const analyze = async (documentId: string) => {
@@ -63,10 +65,32 @@ export function DocumentLibraryPage({ reportsOnly = false, protectedOnly = false
       : reportsOnly
       ? 'Recorded privacy assessments, protection decisions and verification results for your documents.'
       : 'Your private uploads in the active organization. Open a document to review its processing and protected output.'}
-      action={<Link className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white" to="/ai-processing">Protect a document</Link>} />
+      action={<Link className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500" to="/ai-processing">Protect a document</Link>} />
     <div className="page-content space-y-4">
       {!organizationId ? <EmptyState title="Choose an organization" description="Select your organization above to view authorized documents." /> : <>
-        <label className="block text-sm">Find a document<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by filename" /></label>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="block text-sm">Find a document<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by filename" className="mt-1 block px-3 py-2 text-sm" /></label>
+            <label className="block text-sm">Status
+              <select aria-label="Filter by processing status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="mt-1 block px-3 py-2 text-sm">
+                <option value="ALL">All statuses</option>
+                <option value="COMPLETED">Indexed / Completed</option>
+                <option value="PROCESSING">Processing</option>
+                <option value="AWAITING_APPROVAL">Awaiting approval</option>
+                <option value="FAILED">Failed</option>
+              </select>
+            </label>
+          </div>
+          <div className="hidden items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 md:flex" aria-label="Document processing lifecycle">
+            <span className="rounded bg-slate-200 px-2 py-0.5 dark:bg-slate-800">Uploaded</span>
+            <span>→</span>
+            <span className="rounded bg-slate-200 px-2 py-0.5 dark:bg-slate-800">Processing</span>
+            <span>→</span>
+            <span className="rounded bg-slate-200 px-2 py-0.5 dark:bg-slate-800">Classification</span>
+            <span>→</span>
+            <span className="rounded bg-indigo-500/15 px-2 py-0.5 text-indigo-600 dark:text-indigo-300">Indexed</span>
+          </div>
+        </div>
         {documents.isLoading && <LoadingSpinner text="Loading private documents..." />}
         {documents.isError && <ErrorState title="Documents unavailable" message="Your documents could not be loaded. No records have been assumed." retry={() => void documents.refetch()} />}
         {error && <ErrorState message={error} />}

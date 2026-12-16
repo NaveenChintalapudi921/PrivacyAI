@@ -276,3 +276,175 @@ class DocumentReview(models.Model):
     class Meta:
         ordering = ['requested_at']
         indexes = [models.Index(fields=['organization', 'status', 'requested_at'])]
+
+
+class Role(models.Model):
+    """Normalized RBAC role for human users and AI agents."""
+
+    class IdentityType(models.TextChoices):
+        HUMAN = 'HUMAN', 'Human'
+        AGENT = 'AGENT', 'Agent'
+        BOTH = 'BOTH', 'Both'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='roles',
+    )
+    code = models.CharField(max_length=64)
+    name = models.CharField(max_length=120)
+    description = models.TextField(blank=True)
+    identity_type = models.CharField(
+        max_length=16,
+        choices=IdentityType.choices,
+        default=IdentityType.HUMAN,
+    )
+    responsibilities = models.JSONField(default=list, blank=True)
+    is_system = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['code'],
+                condition=models.Q(organization__isnull=True),
+                name='enterprise_unique_system_role_code',
+            ),
+            models.UniqueConstraint(
+                fields=['organization', 'code'],
+                condition=models.Q(organization__isnull=False),
+                name='enterprise_unique_org_role_code',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.code} ({self.identity_type})'
+
+
+class Permission(models.Model):
+    """Atomic enforceable operation permission."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.CharField(max_length=64, unique=True)
+    name = models.CharField(max_length=120)
+    category = models.CharField(max_length=32)
+    description = models.TextField(blank=True)
+
+    def __str__(self):
+        return self.code
+
+
+class RolePermission(models.Model):
+    """Many-to-many mapping between Role and Permission."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    role = models.ForeignKey(Role, on_delete=models.CASCADE, related_name='role_permissions')
+    permission = models.ForeignKey(Permission, on_delete=models.CASCADE, related_name='role_permissions')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['role', 'permission'], name='enterprise_unique_role_permission'),
+        ]
+
+
+class RoleAssignment(models.Model):
+    """Scoped role assignment for either a human CustomUser or a RegisteredAgent."""
+
+    class Status(models.TextChoices):
+        ACTIVE = 'ACTIVE', 'Active'
+        SUSPENDED = 'SUSPENDED', 'Suspended'
+        REVOKED = 'REVOKED', 'Revoked'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='role_assignments',
+    )
+    agent = models.ForeignKey(
+        'privacy_gateway.RegisteredAgent',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='role_assignments',
+    )
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name='role_assignments')
+    role = models.ForeignKey(Role, on_delete=models.PROTECT, related_name='assignments')
+    department = models.CharField(max_length=64, blank=True, default='', db_index=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='granted_role_assignments',
+    )
+    expires_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                check=(
+                    (models.Q(user__isnull=False) & models.Q(agent__isnull=True))
+                    | (models.Q(user__isnull=True) & models.Q(agent__isnull=False))
+                ),
+                name='enterprise_role_assignment_xor_identity',
+            ),
+            models.UniqueConstraint(
+                fields=['organization', 'user', 'role', 'department'],
+                condition=models.Q(user__isnull=False),
+                name='enterprise_unique_human_role_assignment',
+            ),
+            models.UniqueConstraint(
+                fields=['organization', 'agent', 'role', 'department'],
+                condition=models.Q(agent__isnull=False),
+                name='enterprise_unique_agent_role_assignment',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['user', 'organization', 'status', 'department'], name='idx_ra_user_org_status_dept'),
+            models.Index(fields=['agent', 'organization', 'status', 'department'], name='idx_ra_agent_org_status_dept'),
+            models.Index(fields=['organization', 'status'], name='idx_ra_org_status'),
+        ]
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        has_user = self.user_id is not None
+        has_agent = self.agent_id is not None
+        if has_user == has_agent:
+            raise ValidationError('Exactly one of user or agent must be populated.')
+
+        if self.role_id and self.role.organization_id is not None and self.role.organization_id != self.organization_id:
+            raise ValidationError('Role organization must be NULL or match the assignment organization.')
+
+        if has_user:
+            if self.role_id and self.role.identity_type not in (Role.IdentityType.HUMAN, Role.IdentityType.BOTH):
+                raise ValidationError('Role identity_type is not compatible with a human user.')
+            if not OrganizationMembership.objects.filter(
+                organization_id=self.organization_id,
+                user_id=self.user_id,
+                is_active=True,
+            ).exists():
+                raise ValidationError('Human role assignment requires an active OrganizationMembership.')
+
+        if has_agent:
+            if self.role_id and self.role.identity_type not in (Role.IdentityType.AGENT, Role.IdentityType.BOTH):
+                raise ValidationError('Role identity_type is not compatible with an AI agent.')
+            if self.agent.organization_id != self.organization_id:
+                raise ValidationError('Agent organization must match the assignment organization.')
+
+        if self.expires_at is not None and self.expires_at <= timezone.now():
+            raise ValidationError('Cannot create or save an already-expired role assignment.')
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
