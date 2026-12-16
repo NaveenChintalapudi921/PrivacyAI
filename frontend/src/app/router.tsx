@@ -9,6 +9,7 @@ import { ProtectedRoute } from '@components/shared/ProtectedRoute';
 import { AppLayout } from './App';
 import { AgentWorkspacePage } from '@modules/agents/AgentWorkspacePage';
 import { EverydayAgentPage } from '@modules/agents/EverydayAgentPage';
+import { LandingPage } from '@modules/landing/LandingPage';
 import { DocumentLibraryPage } from '@modules/ai/DocumentLibraryPage';
 import { ApprovalsPage } from '@modules/enterprise/ApprovalsPage';
 import { ActivityPage } from '@modules/enterprise/ActivityPage';
@@ -81,7 +82,7 @@ export const routes = [
   },
   {
     path: '/',
-    element: <Navigate to="/workspace" replace />,
+    element: <LandingPage />,
   },
   {
     path: '*',

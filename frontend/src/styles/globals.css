@@ -38,7 +38,7 @@ body {
 
 @layer base {
   a {
-    @apply text-emerald-700 dark:text-emerald-400 no-underline transition-colors hover:text-emerald-600 dark:hover:text-emerald-300;
+    @apply no-underline transition-colors;
   }
 
   button, input, select, textarea {

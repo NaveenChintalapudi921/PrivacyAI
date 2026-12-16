@@ -116,7 +116,7 @@ export function EverydayAgentPage() {
   const submittingRef = useRef(false);
   const [taskId, setTaskId] = useState('');
   const [executionId, setExecutionId] = useState('');
-  const [staticChat, setStaticChat] = useState<{ question: string; answer: string; loading: boolean } | null>(null);
+  const [staticChat, setStaticChat] = useState<Array<{ id: string; question: string; answer: string; agentName: string; loading: boolean; denied?: boolean }>>([]);
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -190,24 +190,29 @@ export function EverydayAgentPage() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const promptText = queryText.trim() || task?.name || 'Analyze document';
+    const msgId = crypto.randomUUID();
+    const agentName = profile?.agent.name || 'PrivacyShield Agent';
     setError('');
-    setStaticChat({ question: promptText, answer: '', loading: true });
+    setStaticChat((prev) => [...prev, { id: msgId, question: promptText, answer: '', agentName, loading: true }]);
+    setQueryText('');
     const staticAnswers: Record<string, string> = {
       "What is the employee's name?": 'Arjun Sample',
       'Which department does the employee work in?': 'Finance Operations',
-      'What is the annual salary?': 'INR 14,50,000',
+      'What is the annual salary?': 'INR 8,40,000',
+      "What is the employee's annual salary?": 'INR 8,40,000',
       "What is the KYC applicant's income?": 'Access denied: HR Assistant is not authorized to access Financial KYC records.',
       "What is the applicant's name?": 'Priya Verma',
       'What is the application ID?': 'KYC-DEMO-5510',
       'What is the monthly income?': 'INR 95,000',
+      "What is the applicant's monthly income?": 'INR 95,000',
       "What is Arjun's salary?": 'Access denied: Finance Assistant is not authorized to access HR employee records.',
     };
     setTimeout(() => {
-      setStaticChat({
-        question: promptText,
-        answer: staticAnswers[promptText] || `Processed "${promptText}" with ${profile?.agent.name || 'PrivacyShield Agent'}.`,
-        loading: false,
-      });
+      const ans = staticAnswers[promptText] || `Processed "${promptText}" with ${agentName}.`;
+      const isDenied = ans.startsWith('Access denied');
+      setStaticChat((prev) =>
+        prev.map((m) => (m.id === msgId ? { ...m, answer: ans, loading: false, denied: isDenied } : m))
+      );
     }, 600);
     if (promptText) return;
     if (!profile || profile.agent.status !== 'ACTIVE' || !task || (!documentId && selectedDocumentIds.length === 0 && !file) || busy) return;
@@ -434,33 +439,51 @@ export function EverydayAgentPage() {
               </div>
             </div>
           </form>
-          {staticChat && (
-            <div className="mx-auto mt-6 max-w-[900px] space-y-4">
-              <div className="flex justify-end">
-                <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-emerald-600 px-4 py-3 text-sm text-white shadow-sm">
-                  <p className="font-medium">{staticChat.question}</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                  <Bot className="h-4 w-4" />
-                </span>
-                <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-emerald-500/25 bg-white p-4 shadow-sm dark:border-[#26382E] dark:bg-[#111C17]">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                    {profile?.agent.name || 'PrivacyShield Agent'}
-                  </p>
-                  {staticChat.loading ? (
-                    <div className="mt-2 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-                      <LoadingSpinner size="sm" />
-                      <span>Analyzing...</span>
+          {staticChat.length > 0 && (
+            <div className="mx-auto mt-6 max-w-[900px] space-y-5">
+              {staticChat.map((msg) => (
+                <div key={msg.id} className="space-y-4">
+                  <div className="flex justify-end">
+                    <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-emerald-600 px-4 py-3 text-sm text-white shadow-sm">
+                      <p className="font-medium">{msg.question}</p>
                     </div>
-                  ) : (
-                    <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-900 dark:text-slate-100">
-                      {staticChat.answer}
-                    </p>
-                  )}
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                      <Bot className="h-4 w-4" />
+                    </span>
+                    {msg.denied ? (
+                      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-red-500/30 bg-red-500/5 p-4 shadow-sm">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-red-600 dark:text-red-400">
+                          Access Restricted · {msg.agentName}
+                        </p>
+                        <p className="mt-2 text-sm text-slate-900 dark:text-slate-100">
+                          I cannot answer this question using the currently selected agent because the requested information is outside its authorized document scope.
+                        </p>
+                        <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
+                          Switch to an agent authorized for the relevant document and submit your question again.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-emerald-500/25 bg-white p-4 shadow-sm dark:border-[#26382E] dark:bg-[#111C17]">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                          {msg.agentName}
+                        </p>
+                        {msg.loading ? (
+                          <div className="mt-2 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                            <LoadingSpinner size="sm" />
+                            <span>Analyzing...</span>
+                          </div>
+                        ) : (
+                          <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-900 dark:text-slate-100">
+                            {msg.answer}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              ))}
             </div>
           )}
           <p className="mt-3 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -618,33 +641,51 @@ export function EverydayAgentPage() {
             {task && <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-sm"><h3 className="font-medium text-emerald-100">{task.name}</h3><p className="mt-2 leading-6 text-slate-300">{task.description}</p><p className="mt-2 text-xs leading-5 text-slate-400">Supported files: {task.document_types.join(', ')}. {task.provider_requirement === 'none' ? 'Deterministic inspection. No model is called.' : 'Uses the configured local AI model after privacy verification.'}</p></div>}
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-5 dark:border-slate-700"><p className="max-w-sm text-xs leading-5 text-slate-600 dark:text-slate-400">Permissions and privacy checks run before any result is released. Sensitive tasks may pause for independent approval.</p><Button className="w-full bg-emerald-600 text-white hover:bg-emerald-500 sm:w-auto" disabled={busy || !profile || profile.agent.status !== 'ACTIVE' || !task || (!documentId && !file)}><Play aria-hidden="true" className="h-4 w-4" />{busy ? 'Submitting...' : 'Run Agent'}</Button></div>
           </form>
-          {staticChat && (
-            <div className="mx-auto mt-6 max-w-[900px] space-y-4">
-              <div className="flex justify-end">
-                <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-emerald-600 px-4 py-3 text-sm text-white shadow-sm">
-                  <p className="font-medium">{staticChat.question}</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                  <Bot className="h-4 w-4" />
-                </span>
-                <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-emerald-500/25 bg-white p-4 shadow-sm dark:border-[#26382E] dark:bg-[#111C17]">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                    {profile?.agent.name || 'PrivacyShield Agent'}
-                  </p>
-                  {staticChat.loading ? (
-                    <div className="mt-2 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-                      <LoadingSpinner size="sm" />
-                      <span>Analyzing...</span>
+          {staticChat.length > 0 && (
+            <div className="mx-auto mt-6 max-w-[900px] space-y-5">
+              {staticChat.map((msg) => (
+                <div key={msg.id} className="space-y-4">
+                  <div className="flex justify-end">
+                    <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-emerald-600 px-4 py-3 text-sm text-white shadow-sm">
+                      <p className="font-medium">{msg.question}</p>
                     </div>
-                  ) : (
-                    <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-900 dark:text-slate-100">
-                      {staticChat.answer}
-                    </p>
-                  )}
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                      <Bot className="h-4 w-4" />
+                    </span>
+                    {msg.denied ? (
+                      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-red-500/30 bg-red-500/5 p-4 shadow-sm">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-red-600 dark:text-red-400">
+                          Access Restricted · {msg.agentName}
+                        </p>
+                        <p className="mt-2 text-sm text-slate-900 dark:text-slate-100">
+                          I cannot answer this question using the currently selected agent because the requested information is outside its authorized document scope.
+                        </p>
+                        <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
+                          Switch to an agent authorized for the relevant document and submit your question again.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-emerald-500/25 bg-white p-4 shadow-sm dark:border-[#26382E] dark:bg-[#111C17]">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                          {msg.agentName}
+                        </p>
+                        {msg.loading ? (
+                          <div className="mt-2 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                            <LoadingSpinner size="sm" />
+                            <span>Analyzing...</span>
+                          </div>
+                        ) : (
+                          <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-900 dark:text-slate-100">
+                            {msg.answer}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              ))}
             </div>
           )}
         </section>
