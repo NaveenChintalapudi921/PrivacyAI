@@ -37,7 +37,7 @@ export function RegisterPage() {
         if (needsEmailConfirmation) {
           setConfirmationEmail(data.email);
         } else {
-          navigate('/dashboard');
+          navigate('/workspace');
         }
       },
     });

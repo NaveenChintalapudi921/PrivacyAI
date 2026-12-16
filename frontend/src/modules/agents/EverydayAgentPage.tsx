@@ -195,15 +195,8 @@ export function EverydayAgentPage() {
       let effectiveSelectedIds = selectedDocumentIds;
       if (file) {
         const allowedDepts = ((profile.agent as { allowed_departments?: string[] }).allowed_departments || []).filter((d: string) => Boolean(d && d.trim()));
-        if (allowedDepts.length === 0) {
-          setError('This agent has no permitted department access.');
-          return;
-        }
-        if (allowedDepts.length > 1) {
-          setError('This agent allows multiple departments; select a single-department agent or specify a department.');
-          return;
-        }
-        const upload = await aiApi.upload(file, undefined, organizationId, allowedDepts[0]);
+        const uploadDept = allowedDepts.length === 1 ? allowedDepts[0] : undefined;
+        const upload = await aiApi.upload(file, undefined, organizationId, uploadDept);
         if (localStorage.getItem('organizationId') !== organizationId) {
           setError('The active organization changed. Select the document and task again.');
           return;

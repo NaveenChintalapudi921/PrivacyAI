@@ -34,7 +34,7 @@ export function LoginPage() {
   const onSubmit = (data: LoginFormData) => {
     login(data, {
       onSuccess: () => {
-        navigate('/dashboard');
+        navigate('/workspace');
       },
     });
   };

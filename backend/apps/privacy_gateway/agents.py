@@ -78,18 +78,24 @@ class AccessControlAgent:
         if not documents:
             raise GatewayBlocked('RESOURCE_ACCESS_DENIED')
 
-        user_dept = _norm_dept(membership.department)
-        allowed_depts = {_norm_dept(d) for d in (agent.allowed_departments or []) if _norm_dept(d)}
-        if not user_dept or not allowed_depts or user_dept not in allowed_depts:
-            raise GatewayBlocked('DEPARTMENT_ACCESS_DENIED')
+        from apps.enterprise.services.authorization import AuthorizationService
+
         for doc in documents:
-            doc_dept = _norm_dept(doc.department)
-            if (
-                doc.organization_id != execution.organization_id
-                or not doc_dept
-                or doc_dept != user_dept
-                or doc_dept not in allowed_depts
-            ):
+            u_doc = AuthorizationService.authorize_user(
+                execution.requested_by, execution.organization, 'document.read', resource=doc
+            )
+            if not u_doc.allowed:
+                raise GatewayBlocked('DEPARTMENT_ACCESS_DENIED')
+            a_doc = AuthorizationService.authorize_agent(
+                agent,
+                execution.organization,
+                'document.read',
+                resource=doc,
+                operation=execution.operation,
+                provider=execution.provider,
+                purpose=execution.purpose,
+            )
+            if not a_doc.allowed:
                 raise GatewayBlocked('DEPARTMENT_ACCESS_DENIED')
         if (
             execution.operation not in agent.allowed_operations
