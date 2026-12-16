@@ -571,13 +571,13 @@ export function EnterpriseWorkspacePage() {
   };
 
   const invitationAcceptanceForm = (
-    <form onSubmit={acceptInvitation} className="grid gap-3 rounded-lg border border-slate-700 bg-slate-800 p-4 md:grid-cols-3">
+    <form onSubmit={acceptInvitation} className="grid gap-3 rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4 md:grid-cols-3">
       <h2 className="font-semibold text-slate-100 md:col-span-3">Accept an organization invitation</h2>
       <label className="text-xs text-slate-400 md:col-span-2">
         One-time invitation token
-        <input value={acceptToken} onChange={(event) => setAcceptToken(event.target.value)} required className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100" />
+        <input value={acceptToken} onChange={(event) => setAcceptToken(event.target.value)} required className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
       </label>
-      <button disabled={saving} className="self-end rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+      <button disabled={saving} className="self-end rounded bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
         {saving ? 'Checking…' : 'Accept invitation'}
       </button>
       <p className="text-xs text-slate-400 md:col-span-3">The invitation is bound to the email address of the signed-in account.</p>
@@ -595,7 +595,7 @@ export function EnterpriseWorkspacePage() {
 
         {organizations.length > 0 && <div className="surface flex flex-wrap items-center justify-between gap-4 p-5">
           <div className="flex min-w-0 flex-1 items-center gap-4">
-          <Building2 className="hidden h-8 w-8 shrink-0 text-blue-400 sm:block" />
+          <Building2 className="hidden h-8 w-8 shrink-0 text-emerald-400 sm:block" />
           <div className="min-w-0 flex-1">
             <label htmlFor="active-organization" className="mb-1 block text-xs text-slate-400">Active organization</label>
             <select
@@ -603,7 +603,7 @@ export function EnterpriseWorkspacePage() {
               aria-label="Active organization"
               value={activeOrganizationId}
               onChange={(event) => void changeOrganization(event.target.value)}
-              className="w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100"
+              className="w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               disabled={organizations.length === 0}
             >
               {organizations.map((organization) => (
@@ -629,14 +629,14 @@ export function EnterpriseWorkspacePage() {
         )}
 
         {showCreateOrganization && (
-          <form onSubmit={createOrganization} className="grid gap-3 rounded-lg border border-slate-700 bg-slate-800 p-4 md:grid-cols-3">
+          <form onSubmit={createOrganization} className="grid gap-3 rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4 md:grid-cols-3">
             <label className="text-xs text-slate-400">
               Organization name
               <input
                 required
                 value={organizationName}
                 onChange={(event) => setOrganizationName(event.target.value)}
-                className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100"
+                className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               />
             </label>
             <label className="text-xs text-slate-400">
@@ -645,10 +645,10 @@ export function EnterpriseWorkspacePage() {
                 required
                 value={organizationSlug}
                 onChange={(event) => setOrganizationSlug(event.target.value)}
-                className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100"
+                className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               />
             </label>
-            <button disabled={saving} className="self-end rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+            <button disabled={saving} className="self-end rounded bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
               {saving ? 'Creating…' : 'Create organization'}
             </button>
           </form>
@@ -672,7 +672,7 @@ export function EnterpriseWorkspacePage() {
                   role="tab"
                   aria-selected={tab === label}
                   onClick={() => setSearchParams({ tab: label })}
-                  className={`rounded px-4 py-2 text-sm ${tab === label ? 'bg-blue-600 text-white' : 'border border-slate-700 bg-slate-800 text-slate-300'}`}
+                  className={`rounded px-4 py-2 text-sm ${tab === label ? 'bg-emerald-600 text-white' : 'border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 text-slate-300'}`}
                 >
                   {label}
                 </button>
@@ -687,41 +687,41 @@ export function EnterpriseWorkspacePage() {
                   <MetricCard title="Pending reviews" value={analytics ? analytics.awaiting_approval : 'Not reported'} icon={<ShieldCheck className="h-5 w-5" />} description="Server-reported approval holds." />
                   <MetricCard title="Audit chain" value={auditVerified === null ? 'Not verified' : auditVerified ? 'Verified' : 'Integrity failure'} icon={<ScrollText className="h-5 w-5" />} description="Local chain verification, not independent external anchoring." />
                 </div>
-                <section className="space-y-3 rounded-lg border border-slate-700 bg-slate-800 p-4" aria-label="Analytics filters">
+                <section className="space-y-3 rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4" aria-label="Analytics filters">
                   <h2 className="text-sm font-semibold text-slate-100">Organization analytics filters</h2>
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <label className="text-xs text-slate-400">From
-                      <input aria-label="Analytics from date" type="date" value={analyticsStartDate} onChange={(event) => setAnalyticsStartDate(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-2 text-slate-100" />
+                      <input aria-label="Analytics from date" type="date" value={analyticsStartDate} onChange={(event) => setAnalyticsStartDate(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                     </label>
                     <label className="text-xs text-slate-400">Through
-                      <input aria-label="Analytics through date" type="date" value={analyticsEndDate} onChange={(event) => setAnalyticsEndDate(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-2 text-slate-100" />
+                      <input aria-label="Analytics through date" type="date" value={analyticsEndDate} onChange={(event) => setAnalyticsEndDate(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                     </label>
                     <label className="text-xs text-slate-400">Risk level
-                      <select aria-label="Analytics risk level" value={analyticsRiskLevel} onChange={(event) => setAnalyticsRiskLevel(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-2 text-slate-100">
+                      <select aria-label="Analytics risk level" value={analyticsRiskLevel} onChange={(event) => setAnalyticsRiskLevel(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                         <option value="">All risk levels</option>
                         {['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((value) => <option key={value}>{value}</option>)}
                       </select>
                     </label>
                     <label className="text-xs text-slate-400">Verification
-                      <select aria-label="Analytics verification status" value={analyticsVerification} onChange={(event) => setAnalyticsVerification(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-2 text-slate-100">
+                      <select aria-label="Analytics verification status" value={analyticsVerification} onChange={(event) => setAnalyticsVerification(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                         <option value="">All verification states</option>
                         {['PASSED', 'REVIEW_REQUIRED', 'FAILED', 'PENDING'].map((value) => <option key={value}>{value}</option>)}
                       </select>
                     </label>
                     <label className="text-xs text-slate-400">Processing
-                      <select aria-label="Analytics processing status" value={analyticsProcessing} onChange={(event) => setAnalyticsProcessing(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-2 text-slate-100">
+                      <select aria-label="Analytics processing status" value={analyticsProcessing} onChange={(event) => setAnalyticsProcessing(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                         <option value="">All processing states</option>
                         {['QUEUED', 'PROCESSING', 'COMPLETED', 'REVIEW_REQUIRED', 'FAILED', 'CANCELLED'].map((value) => <option key={value}>{value}</option>)}
                       </select>
                     </label>
                     <label className="text-xs text-slate-400">Entity category
-                      <select aria-label="Analytics entity category" value={analyticsCategory} onChange={(event) => setAnalyticsCategory(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-2 text-slate-100">
+                      <select aria-label="Analytics entity category" value={analyticsCategory} onChange={(event) => setAnalyticsCategory(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                         <option value="">All categories</option>
                         {['personal', 'financial', 'health', 'credential', 'enterprise', 'quasi_identifier'].map((value) => <option key={value}>{value}</option>)}
                       </select>
                     </label>
                     <div className="flex items-end gap-2 sm:col-span-2">
-                      <button type="button" disabled={filterLoading} onClick={() => void applyAnalyticsFilters()} className="rounded bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50">
+                      <button type="button" disabled={filterLoading} onClick={() => void applyAnalyticsFilters()} className="rounded bg-emerald-600 px-4 py-2 text-sm text-white disabled:opacity-50">
                         {filterLoading ? 'Filtering…' : 'Apply filters'}
                       </button>
                       <button type="button" disabled={saving} onClick={() => void exportAnalytics()} className="rounded bg-slate-700 px-4 py-2 text-sm text-white disabled:opacity-50">
@@ -751,7 +751,7 @@ export function EnterpriseWorkspacePage() {
                       ))}
                     </div>
                     <div className="grid gap-4 xl:grid-cols-2">
-                      <section className="min-h-64 rounded-lg border border-slate-700 bg-slate-800 p-4">
+                      <section className="min-h-64 rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4">
                         <h2 className="mb-2 text-sm font-semibold text-slate-300">Average document risk by day</h2>
                         {analytics.risk_trends.length ? (
                           <div className="h-56">
@@ -767,7 +767,7 @@ export function EnterpriseWorkspacePage() {
                           </div>
                         ) : <p className="text-sm text-slate-400">No risk analysis data matches these filters.</p>}
                       </section>
-                      <section className="min-h-64 rounded-lg border border-slate-700 bg-slate-800 p-4">
+                      <section className="min-h-64 rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4">
                         <h2 className="mb-2 text-sm font-semibold text-slate-300">Sensitive entity distribution</h2>
                         {Object.keys(analytics.entity_distribution).length ? (
                           <div className="h-56">
@@ -784,12 +784,12 @@ export function EnterpriseWorkspacePage() {
                         ) : <p className="text-sm text-slate-400">No entity findings match these filters.</p>}
                       </section>
                     </div>
-                    <section className="rounded-lg border border-slate-700 bg-slate-800 p-4">
+                    <section className="rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4">
                       <h2 className="text-sm font-semibold text-slate-100">Privacy Copilot · deterministic mode</h2>
                       <p className="mt-1 text-xs text-slate-400">Answers are derived from tenant-scoped aggregates only. No raw document or finding value is provided to an AI provider.</p>
                       <form onSubmit={(event) => void askEnterpriseCopilot(event)} className="mt-3 flex flex-col gap-2 sm:flex-row">
-                        <input aria-label="Ask enterprise privacy copilot" value={copilotQuestion} onChange={(event) => setCopilotQuestion(event.target.value)} maxLength={500} placeholder="Summarize this organization's recorded privacy risks." className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100" />
-                        <button type="submit" disabled={!copilotQuestion.trim() || copilotLoading} className="rounded bg-indigo-700 px-4 py-2 text-sm text-white disabled:opacity-50">
+                        <input aria-label="Ask enterprise privacy copilot" value={copilotQuestion} onChange={(event) => setCopilotQuestion(event.target.value)} maxLength={500} placeholder="Summarize this organization's recorded privacy risks." className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
+                        <button type="submit" disabled={!copilotQuestion.trim() || copilotLoading} className="rounded bg-emerald-700 px-4 py-2 text-sm text-white disabled:opacity-50">
                           {copilotLoading ? 'Summarizing…' : 'Ask'}
                         </button>
                       </form>
@@ -802,7 +802,7 @@ export function EnterpriseWorkspacePage() {
 
             {tab === 'Reviews' && (
               <section className="space-y-4" aria-label="Human approval queue">
-                <div className="rounded-lg border border-slate-700 bg-slate-800 p-4">
+                <div className="rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4">
                   <h2 className="font-semibold text-slate-100">Protected document release reviews</h2>
                   <p className="mt-1 text-xs text-slate-400">
                     Only verified outputs held for review-only policy conditions are listed. Failed verification and hard policy violations cannot be approved.
@@ -831,7 +831,7 @@ export function EnterpriseWorkspacePage() {
                     && String(review.requester_id) === String(currentUserId)
                   );
                   return (
-                    <article key={review.id} className="space-y-3 rounded-lg border border-slate-700 bg-slate-800 p-4">
+                    <article key={review.id} className="space-y-3 rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                           <h3 className="font-semibold text-slate-100">Release request · job {review.job_id}</h3>
@@ -865,7 +865,7 @@ export function EnterpriseWorkspacePage() {
                           }))}
                           maxLength={500}
                           rows={2}
-                          className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100"
+                          className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                         />
                       </label>
                       <div className="flex flex-wrap gap-2">
@@ -895,33 +895,33 @@ export function EnterpriseWorkspacePage() {
             {tab === 'Policies' && (
               <div className="space-y-4">
                 {canEditPolicies ? (
-                  <form onSubmit={createPolicy} className="grid gap-3 rounded-lg border border-slate-700 bg-slate-800 p-4 md:grid-cols-3">
+                  <form onSubmit={createPolicy} className="grid gap-3 rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4 md:grid-cols-3">
                     <h2 className="text-base font-semibold text-slate-100 md:col-span-3">Create an organization privacy policy</h2>
                     <label className="text-xs text-slate-400">
                       Policy name
-                      <input required value={policyName} onChange={(event) => setPolicyName(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100" />
+                      <input required value={policyName} onChange={(event) => setPolicyName(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                     </label>
                     <label className="text-xs text-slate-400">
                       High-risk threshold (0–100)
-                      <input required type="number" min="0" max="100" value={riskThreshold} onChange={(event) => setRiskThreshold(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100" />
+                      <input required type="number" min="0" max="100" value={riskThreshold} onChange={(event) => setRiskThreshold(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                     </label>
                     <label className="text-xs text-slate-400">
                       Maximum residual risk (0–100)
-                      <input required type="number" min="0" max="100" value={maxResidualRisk} onChange={(event) => setMaxResidualRisk(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100" />
+                      <input required type="number" min="0" max="100" value={maxResidualRisk} onChange={(event) => setMaxResidualRisk(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                     </label>
                     <label className="text-xs text-slate-400 md:col-span-2">
                       Description
-                      <textarea value={policyDescription} onChange={(event) => setPolicyDescription(event.target.value)} rows={2} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100" />
+                      <textarea value={policyDescription} onChange={(event) => setPolicyDescription(event.target.value)} rows={2} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                     </label>
                     <label className="text-xs text-slate-400">
                       Default protection action
-                      <select value={defaultProtectionAction} onChange={(event) => setDefaultProtectionAction(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100">
+                      <select value={defaultProtectionAction} onChange={(event) => setDefaultProtectionAction(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                         {['pseudonymize', 'full_redaction', 'partial_mask', 'generalize', 'tokenize'].map((action) => <option key={action}>{action}</option>)}
                       </select>
                     </label>
                     <label className="text-xs text-slate-400 md:col-span-2">
                       Blocked entity types (comma-separated)
-                      <input value={blockedEntityTypes} onChange={(event) => setBlockedEntityTypes(event.target.value)} placeholder="CREDENTIAL, GOVERNMENT_ID" className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100" />
+                      <input value={blockedEntityTypes} onChange={(event) => setBlockedEntityTypes(event.target.value)} placeholder="CREDENTIAL, GOVERNMENT_ID" className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                     </label>
                     <label className="flex items-start gap-2 text-xs text-slate-300 md:col-span-2">
                       <input
@@ -941,19 +941,19 @@ export function EnterpriseWorkspacePage() {
                       />
                       Require a different reviewer from the document requester
                     </label>
-                    <button disabled={saving} className="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 md:col-span-3">
+                    <button disabled={saving} className="rounded bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 md:col-span-3">
                       {saving ? 'Saving…' : 'Create policy'}
                     </button>
                     <p className="text-xs text-slate-400 md:col-span-3">Policies require local-only processing and block failed verification. Human approval cannot override failed verification or hard policy violations. Mandatory high-sensitivity entities remain fully redacted even if a weaker default action is selected.</p>
                   </form>
                 ) : (
-                  <p className="rounded border border-slate-700 bg-slate-800 p-4 text-sm text-slate-300">
+                  <p className="rounded border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4 text-sm text-slate-300">
                     Your role can view policies but cannot create or evaluate them. Policy editing is limited to admins, privacy officers, and security analysts.
                   </p>
                 )}
                 {canEditPolicies && (
-                  <section className="grid gap-3 rounded-lg border border-indigo-900 bg-indigo-950/30 p-4 md:grid-cols-4">
-                    <h2 className="font-semibold text-indigo-100 md:col-span-4">Policy simulation inputs · synthetic only</h2>
+                  <section className="grid gap-3 rounded-lg border border-emerald-900 bg-emerald-950/30 p-4 md:grid-cols-4">
+                    <h2 className="font-semibold text-emerald-100 md:col-span-4">Policy simulation inputs · synthetic only</h2>
                     <label className="text-xs text-slate-400">Risk score
                       <input aria-label="Simulation risk score" type="number" min="0" max="100" value={simulationRisk} onChange={(event) => setSimulationRisk(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100" />
                     </label>
@@ -975,7 +975,7 @@ export function EnterpriseWorkspacePage() {
                 {policies.map((policy) => {
                   const evaluation = policyEvaluations[policy.id];
                   return (
-                    <article key={policy.id} className="rounded border border-slate-700 bg-slate-800 p-4 text-sm text-slate-200">
+                    <article key={policy.id} className="rounded border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4 text-sm text-slate-200">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                           <h3 className="font-semibold">{policy.name}</h3>
@@ -1006,30 +1006,30 @@ export function EnterpriseWorkspacePage() {
 
             {tab === 'Incidents' && (
               <div className="space-y-4">
-                {canEditPolicies ? <form onSubmit={createIncident} className="grid gap-3 rounded-lg border border-slate-700 bg-slate-800 p-4 md:grid-cols-3">
+                {canEditPolicies ? <form onSubmit={createIncident} className="grid gap-3 rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4 md:grid-cols-3">
                   <h2 className="font-semibold text-slate-100 md:col-span-3">Record an incident</h2>
                   <label className="text-xs text-slate-400">
                     Title
-                    <input required value={incidentTitle} onChange={(event) => setIncidentTitle(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100" />
+                    <input required value={incidentTitle} onChange={(event) => setIncidentTitle(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                   </label>
                   <label className="text-xs text-slate-400">
                     Severity
-                    <select value={incidentSeverity} onChange={(event) => setIncidentSeverity(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100">
+                    <select value={incidentSeverity} onChange={(event) => setIncidentSeverity(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                       {['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((severity) => <option key={severity}>{severity}</option>)}
                     </select>
                   </label>
                   <label className="text-xs text-slate-400 md:col-span-3">
                     Description
-                    <textarea required value={incidentDescription} onChange={(event) => setIncidentDescription(event.target.value)} rows={2} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100" />
+                    <textarea required value={incidentDescription} onChange={(event) => setIncidentDescription(event.target.value)} rows={2} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                   </label>
-                  <button disabled={saving || !canEditPolicies} className="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 md:col-span-3">
+                  <button disabled={saving || !canEditPolicies} className="rounded bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 md:col-span-3">
                     {saving ? 'Saving…' : 'Create incident'}
                   </button>
                   {!canEditPolicies && <p className="text-xs text-slate-400 md:col-span-3">Your role is read-only for incident creation and investigation changes.</p>}
                 </form> : <p className="surface p-4 text-sm text-slate-400">Your role is read-only for incident creation and investigation changes.</p>}
                 {incidents.length === 0 && <EmptyState title="No incidents recorded for this organization." description="Recorded incidents will appear here with their severity and status." />}
                 {incidents.map((incident) => (
-                  <article key={incident.id} className="rounded border border-slate-700 bg-slate-800 p-4 text-sm text-slate-200">
+                  <article key={incident.id} className="rounded border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4 text-sm text-slate-200">
                     <h3 className="font-semibold">{incident.title}</h3>
                     <div className="mt-3 flex flex-wrap gap-2"><StatusBadge status={['HIGH', 'CRITICAL'].includes(incident.severity) ? 'error' : 'info'} label={incident.severity} /><StatusBadge status="info" label={incident.status} /></div>
                     <p className="mt-2 text-xs text-slate-400">{incident.description}</p>
@@ -1040,7 +1040,7 @@ export function EnterpriseWorkspacePage() {
 
             {tab === 'Audit Logs' && (
               <section className="space-y-4">
-                <div className="rounded-lg border border-slate-700 bg-slate-800 p-4">
+                <div className="rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4">
                   <p className="text-sm text-slate-300">
                     Audit chain: <strong className={auditVerified ? 'text-emerald-300' : 'text-rose-300'}>
                       {auditVerified === null ? 'Not verified' : auditVerified ? 'Verified' : 'Integrity failure detected'}
@@ -1048,21 +1048,21 @@ export function EnterpriseWorkspacePage() {
                   </p>
                   {auditTamperedIds.length > 0 && <p className="mt-1 text-xs text-rose-300">Affected record IDs: {auditTamperedIds.join(', ')}</p>}
                 </div>
-                <div className="grid gap-3 rounded-lg border border-slate-700 bg-slate-800 p-4 md:grid-cols-4">
+                <div className="grid gap-3 rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4 md:grid-cols-4">
                   <label className="text-xs text-slate-400">
                     Event type
-                    <input value={auditEventType} onChange={(event) => setAuditEventType(event.target.value)} placeholder="e.g. POLICY_CREATED" className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100" />
+                    <input value={auditEventType} onChange={(event) => setAuditEventType(event.target.value)} placeholder="e.g. POLICY_CREATED" className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                   </label>
                   <label className="text-xs text-slate-400">
                     From
-                    <input type="date" value={auditStartDate} onChange={(event) => setAuditStartDate(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100" />
+                    <input type="date" value={auditStartDate} onChange={(event) => setAuditStartDate(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                   </label>
                   <label className="text-xs text-slate-400">
                     Through
-                    <input type="date" value={auditEndDate} onChange={(event) => setAuditEndDate(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100" />
+                    <input type="date" value={auditEndDate} onChange={(event) => setAuditEndDate(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                   </label>
                   <div className="flex items-end gap-2">
-                    <button type="button" disabled={filterLoading} onClick={() => void applyAuditFilters()} className="rounded bg-blue-600 px-3 py-2 text-xs text-white disabled:opacity-50">
+                    <button type="button" disabled={filterLoading} onClick={() => void applyAuditFilters()} className="rounded bg-emerald-600 px-3 py-2 text-xs text-white disabled:opacity-50">
                       {filterLoading ? 'Filtering…' : 'Apply'}
                     </button>
                     <button type="button" disabled={saving} onClick={() => void exportAudit()} className="rounded bg-slate-700 px-3 py-2 text-xs text-white disabled:opacity-50">
@@ -1085,13 +1085,13 @@ export function EnterpriseWorkspacePage() {
               <div className="space-y-3">
                 <p className="text-sm text-amber-300">Technical evidence only. This is not legal certification.</p>
                 {compliance.frameworks.map((framework, index) => (
-                  <div key={String(framework.id ?? `${framework.code}-${index}`)} className="rounded border border-slate-700 bg-slate-800 p-4 text-sm text-slate-200">
+                  <div key={String(framework.id ?? `${framework.code}-${index}`)} className="rounded border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4 text-sm text-slate-200">
                     {String(framework.name)} ({String(framework.code)} {String(framework.version)})
                   </div>
                 ))}
                 {compliance.evidence.length === 0 && <EmptyState title="No technical evidence recorded." description="Evidence returned by the organization compliance API will appear here. This is not certification." />}
                 {compliance.evidence.map((evidence, index) => (
-                  <div key={String(evidence.id ?? `evidence-${index}`)} className="rounded border border-slate-700 bg-slate-800 p-4 text-xs text-slate-300">
+                  <div key={String(evidence.id ?? `evidence-${index}`)} className="rounded border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4 text-xs text-slate-300">
                     {String(evidence.evidence_type)} · {String(evidence.result)}
                   </div>
                 ))}
@@ -1103,19 +1103,19 @@ export function EnterpriseWorkspacePage() {
                 {invitationAcceptanceForm}
 
                 {canManageOrganization && (
-                  <form onSubmit={createInvitation} className="grid gap-3 rounded-lg border border-slate-700 bg-slate-800 p-4 md:grid-cols-3">
+                  <form onSubmit={createInvitation} className="grid gap-3 rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4 md:grid-cols-3">
                     <h2 className="font-semibold text-slate-100 md:col-span-3">Invite a member</h2>
                     <label className="text-xs text-slate-400">
                       Invitee email
-                      <input type="email" required value={invitedEmail} onChange={(event) => setInvitedEmail(event.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100" />
+                      <input type="email" required value={invitedEmail} onChange={(event) => setInvitedEmail(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                     </label>
                     <label className="text-xs text-slate-400">
                       Role
-                      <select value={invitedRole} onChange={(event) => setInvitedRole(event.target.value as OrganizationRole)} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100">
+                      <select value={invitedRole} onChange={(event) => setInvitedRole(event.target.value as OrganizationRole)} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                         {ROLES.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
                       </select>
                     </label>
-                    <button disabled={saving} className="self-end rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                    <button disabled={saving} className="self-end rounded bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
                       {saving ? 'Creating…' : 'Create invitation'}
                     </button>
                     {createdInvitationToken && (
@@ -1127,7 +1127,7 @@ export function EnterpriseWorkspacePage() {
                 )}
                 {!canManageOrganization && <p className="text-sm text-slate-400">Only organization admins can create or revoke invitations and change member roles.</p>}
 
-                <section className="rounded-lg border border-slate-700 bg-slate-800 p-4">
+                <section className="rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4">
                   <h2 className="mb-3 font-semibold text-slate-100">Members</h2>
                   <p className="mb-4 text-xs text-slate-400">The membership API returns user IDs and roles, not names or email addresses.</p>
                   <DataTable label="Organization members" rows={memberships} rowKey={(membership) => membership.id} emptyTitle="No active members were returned."
@@ -1139,7 +1139,7 @@ export function EnterpriseWorkspacePage() {
                     ]} />
                 </section>
 
-                <section className="rounded-lg border border-slate-700 bg-slate-800 p-4">
+                <section className="rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4">
                   <h2 className="mb-3 font-semibold text-slate-100">Invitations</h2>
                   <DataTable label="Organization invitations" rows={invitations} rowKey={(invitation) => invitation.id} emptyTitle="No invitations found." emptyDescription="Organization admins can invite members with a role-specific, one-time token."
                     columns={[

@@ -48,7 +48,7 @@ export function RegisterPage() {
       footer={<>Already have an account? <Link to="/login">Sign in</Link></>}>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {confirmationEmail && (
-              <p role="status" className="rounded-md border border-blue-500/30 bg-blue-500/10 p-3 text-sm text-blue-200">
+              <p role="status" className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-200">
                 Check {confirmationEmail} for a confirmation link, then sign in.
               </p>
             )}
@@ -94,7 +94,7 @@ export function RegisterPage() {
               </div>
             ))}
 
-            <Button type="submit" disabled={isPending} className="w-full bg-blue-600 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+            <Button type="submit" disabled={isPending} className="w-full bg-emerald-600 py-2 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
               {isPending ? <LoadingSpinner size="sm" /> : 'Create account'}
             </Button>
           </form>

@@ -26,7 +26,7 @@ export function MetricCard({
           <p className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">{title}</p>
           <p className="mt-2.5 break-words text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">{value}</p>
         </div>
-        {icon && <div className="rounded-lg border border-indigo-500/20 bg-indigo-500/10 p-2 text-indigo-600 dark:text-indigo-400">{icon}</div>}
+        {icon && <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-2 text-emerald-600 dark:text-emerald-400">{icon}</div>}
       </div>
       {description && <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-400">{description}</p>}
       {status && statusLabel && (

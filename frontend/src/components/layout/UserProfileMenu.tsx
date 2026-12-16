@@ -12,7 +12,7 @@ export function UserProfileMenu() {
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <button type="button" aria-label={`Account menu: ${email}`} className="flex min-w-0 items-center gap-2 rounded-lg p-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 sm:gap-3">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300"><User className="h-4 w-4" /></span>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300"><User className="h-4 w-4" /></span>
           <span className="hidden max-w-[240px] truncate sm:block">{email}</span>
           <ChevronDown className="h-4 w-4 text-slate-500" />
         </button>

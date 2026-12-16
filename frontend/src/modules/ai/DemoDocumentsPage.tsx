@@ -54,7 +54,7 @@ export function DemoDocumentsPage() {
         <section className="surface space-y-4 p-5">
           <h2 className="font-semibold">Prepare documents for the signed-in requester</h2>
           <p className="text-sm leading-6 text-slate-400">Setup uses the existing private storage service, verifies uploaded bytes and reuses matching documents on repeat runs. It does not invite users, grant roles, change policies or overwrite uploads. Another reviewer does not need ownership of these files to review an authorized approval request.</p>
-          {canCreate && <Button className="bg-blue-600 text-white" disabled={busy} onClick={() => void create()}>{busy ? 'Verifying private documents...' : 'Create or verify my demo documents'}</Button>}
+          {canCreate && <Button className="bg-emerald-600 text-white" disabled={busy} onClick={() => void create()}>{busy ? 'Verifying private documents...' : 'Create or verify my demo documents'}</Button>}
           <Link className="ml-3 inline-block text-sm" to="/workspace">Open Agent Workspace</Link>
         </section>
         {documents.isLoading && <LoadingSpinner text="Loading authorized demo documents..." />}

@@ -91,7 +91,7 @@ export function SystemStatusPage() {
           <div className="surface p-5">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="flex items-center gap-2 font-semibold text-slate-100">
-                <Server className="h-5 w-5 text-blue-500" />
+                <Server className="h-5 w-5 text-emerald-500" />
                 Operational services
               </h2>
               <span className="text-xs text-slate-400">
@@ -123,8 +123,8 @@ export function SystemStatusPage() {
               ))}
             </div>
             <div className="mt-6 grid gap-4 border-t border-slate-700 pt-5 sm:grid-cols-2">
-              <div><p className="text-sm font-medium">AI execution mode</p><p className="mt-1 break-words text-sm text-blue-300">{operational.data.ai.mode}</p><p className="mt-1 text-xs text-slate-400">Provider: {operational.data.ai.provider || 'Not configured'}. Connectivity is reported separately from processing mode.</p></div>
-              <div><p className="text-sm font-medium">Background execution</p><p className="mt-1 text-sm text-blue-300">{operational.data.worker.mode === 'celery' ? 'Celery' : 'Local executor'}</p><p className="mt-1 text-xs text-slate-400">Local execution is in-process; it does not imply durable broker-backed recovery.</p></div>
+              <div><p className="text-sm font-medium">AI execution mode</p><p className="mt-1 break-words text-sm text-emerald-300">{operational.data.ai.mode}</p><p className="mt-1 text-xs text-slate-400">Provider: {operational.data.ai.provider || 'Not configured'}. Connectivity is reported separately from processing mode.</p></div>
+              <div><p className="text-sm font-medium">Background execution</p><p className="mt-1 text-sm text-emerald-300">{operational.data.worker.mode === 'celery' ? 'Celery' : 'Local executor'}</p><p className="mt-1 text-xs text-slate-400">Local execution is in-process; it does not imply durable broker-backed recovery.</p></div>
             </div>
           </div>
         )}

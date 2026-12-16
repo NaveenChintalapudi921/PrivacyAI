@@ -138,7 +138,7 @@ export function AgentWorkspacePage() {
 
   if (organizations.isLoading) return <PageContainer><LoadingSpinner text="Loading organizations…" /></PageContainer>;
   if (organizations.isError) return <PageContainer><ErrorState message="Organizations could not be loaded." retry={() => void organizations.refetch()} /></PageContainer>;
-  if (!organizations.data?.data.results.length) return <PageContainer><PageHeader title="Welcome to your AI Agent Security Center" subtitle="Manage AI agents, control what they can access, and ensure every AI request passes through your privacy gateway." /><div className="page-content space-y-4"><EmptyState title="An organization is required" description="Create an organization or accept an invitation before registering scoped agents." /><Link className="text-blue-300" to="/enterprise?tab=Members">Create or join an organization</Link><p className="text-sm text-slate-400">Next: upload a document, register an agent, configure a policy, run a secure task and review its gateway decision.</p></div></PageContainer>;
+  if (!organizations.data?.data.results.length) return <PageContainer><PageHeader title="Welcome to your AI Agent Security Center" subtitle="Manage AI agents, control what they can access, and ensure every AI request passes through your privacy gateway." /><div className="page-content space-y-4"><EmptyState title="An organization is required" description="Create an organization or accept an invitation before registering scoped agents." /><Link className="text-emerald-300" to="/enterprise?tab=Members">Create or join an organization</Link><p className="text-sm text-slate-400">Next: upload a document, register an agent, configure a policy, run a secure task and review its gateway decision.</p></div></PageContainer>;
 
   const queryFailure = [memberships, overview, agents, executions, policies, documents, approvals, audit].find((query) => query.isError);
   const headings: Record<string, [string, string]> = {
@@ -169,11 +169,11 @@ export function AgentWorkspacePage() {
         <Button onClick={() => { setCredential(newCredential); setNewCredential(''); setRevealCredential(false); }}>Use for this session and dismiss</Button>
         <Button className="border border-slate-600 bg-transparent" onClick={() => { setNewCredential(''); setRevealCredential(false); }}>Dismiss without using</Button>
       </div>}
-      <nav aria-label="Agent workspace sections" className="flex max-w-full gap-2 overflow-x-auto border-b border-slate-700 pb-3">{tabs.map((name) => <Link key={name} to={`/agents?tab=${encodeURIComponent(name)}`} aria-current={tab === name || (tab === 'Workflows' && name === 'Gateway') ? 'page' : undefined} className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm ${tab === name || (tab === 'Workflows' && name === 'Gateway') ? 'bg-blue-500/15 text-blue-200' : 'text-slate-400 hover:bg-slate-800'}`}>{tabLabels[name]}</Link>)}</nav>
+      <nav aria-label="Agent workspace sections" className="flex max-w-full gap-2 overflow-x-auto border-b border-slate-700 pb-3">{tabs.map((name) => <Link key={name} to={`/agents?tab=${encodeURIComponent(name)}`} aria-current={tab === name || (tab === 'Workflows' && name === 'Gateway') ? 'page' : undefined} className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm ${tab === name || (tab === 'Workflows' && name === 'Gateway') ? 'bg-emerald-500/15 text-emerald-200' : 'text-slate-400 hover:bg-slate-800'}`}>{tabLabels[name]}</Link>)}</nav>
       {tab === 'Command Center' && <>
         <div className="flex flex-wrap gap-3">
-          <Link className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500" to="/agents?tab=Registry#register-agent">Register New Agent</Link>
-          <Link className="rounded-lg border border-blue-500/40 px-4 py-2 text-sm text-blue-200 hover:bg-blue-500/10" to="/agents?tab=Gateway">Run a Secure Agent Task</Link>
+          <Link className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500" to="/agents?tab=Registry#register-agent">Register New Agent</Link>
+          <Link className="rounded-lg border border-emerald-500/40 px-4 py-2 text-sm text-emerald-200 hover:bg-emerald-500/10" to="/agents?tab=Gateway">Run a Secure Agent Task</Link>
         </div>
         <section className="surface space-y-3 p-5" aria-label="Getting started">
           <h2 className="font-semibold">Get started securely</h2>
@@ -186,7 +186,7 @@ export function AgentWorkspacePage() {
               ['Configure an agent policy', '/agents?tab=Policies', policies.data ? policies.data.data.results.length > 0 : null],
               ['Execute a secure AI task', '/agents?tab=Gateway', executions.data ? rows.length > 0 : null],
               ['Review the gateway decision', '/agents?tab=Workflows', null],
-            ].map(([label, url, done]) => <li key={String(label)} className="rounded-lg border border-slate-700 p-3"><span className="mr-2 text-xs text-slate-400">{done === true ? 'Completed' : done === false ? 'Not started' : 'Check'}</span><Link className="text-blue-200 hover:underline" to={String(url)}>{label}</Link></li>)}
+            ].map(([label, url, done]) => <li key={String(label)} className="rounded-lg border border-slate-700 p-3"><span className="mr-2 text-xs text-slate-400">{done === true ? 'Completed' : done === false ? 'Not started' : 'Check'}</span><Link className="text-emerald-200 hover:underline" to={String(url)}>{label}</Link></li>)}
           </ol>
           <p className="text-xs text-slate-400">Completion reflects available records, not whether a decision has been personally reviewed.</p>
         </section>
@@ -221,7 +221,7 @@ export function AgentWorkspacePage() {
       </>}
       {tab === 'Registry' && <>
         <DataTable label="Registered agents" rows={registry} rowKey={(row) => row.id} emptyTitle="No registered agents" emptyDescription="An organization administrator can register a scoped identity below." columns={[
-          { key: 'name', title: 'Agent', render: (row) => <button className="text-blue-300 underline" onClick={() => { setSelectedAgent(row.id); setEditingAgent(false); }}>{row.name}</button> },
+          { key: 'name', title: 'Agent', render: (row) => <button className="text-emerald-300 underline" onClick={() => { setSelectedAgent(row.id); setEditingAgent(false); }}>{row.name}</button> },
           { key: 'type', title: 'Type', render: (row) => row.agent_type },
           { key: 'status', title: 'Status / trust', render: (row) => `${row.status} / ${row.trust_level}` },
           { key: 'scope', title: 'Permissions', render: (row) => row.allowed_operations.join(', ') },
@@ -245,7 +245,7 @@ export function AgentWorkspacePage() {
             {activeAgent.status !== 'ACTIVE' && <Button disabled={busy} onClick={() => void act(async () => { await agentApi.update(activeAgent.id, { status: 'ACTIVE' }); setSuccess(activeAgent.default_code ? 'Default agent reactivated with a server-managed credential.' : 'Agent reactivated; rotate a revoked credential before execution.'); })}>Activate agent</Button>}
           </div>}
           <h3 className="font-medium">Recent executions for this agent</h3>
-          {rows.filter((row) => row.agent_id === activeAgent.id).map((row) => <button key={row.id} className="block break-all text-sm text-blue-300" onClick={() => { setSelectedExecution(row.id); setParams({ tab: 'Workflows' }); }}>{row.id} · {row.state}</button>)}
+          {rows.filter((row) => row.agent_id === activeAgent.id).map((row) => <button key={row.id} className="block break-all text-sm text-emerald-300" onClick={() => { setSelectedExecution(row.id); setParams({ tab: 'Workflows' }); }}>{row.id} · {row.state}</button>)}
           {!rows.some((row) => row.agent_id === activeAgent.id) && <p className="text-sm text-slate-400">No executions in the latest 100 visible records.</p>}
         </section>}
         {administrator && <div id="register-agent"><AgentForm key={editingAgent ? activeAgent?.id : 'new'} initial={editingAgent ? activeAgent : undefined} busy={busy} onSave={(configuration) => act(async () => {
@@ -296,7 +296,7 @@ export function AgentWorkspacePage() {
         <label className="block text-sm">Uploaded document<select required value={selectedDocument} onChange={(e) => { setSelectedDocument(e.target.value); setRequestKey(crypto.randomUUID()); }}>
           <option value="">Select your organization document</option>{documents.data?.data.results.map((document) => <option key={document.id} value={document.id}>{document.original_filename} · {document.file_type}</option>)}
         </select></label>
-        <Link className="text-sm text-blue-300" to="/ai-processing">Upload a document in Privacy Studio</Link>
+        <Link className="text-sm text-emerald-300" to="/ai-processing">Upload a document in Privacy Studio</Link>
         <p className="text-sm text-slate-400">3. Choose an allowed task and purpose. Inspection does not call an AI model; summarization uses the configured local model after protection.</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm">Operation<select disabled={!activeAgent} value={activeAgent ? operation : ''} onChange={(e) => { setOperation(e.target.value); setRequestKey(crypto.randomUUID()); }}><option value="" disabled>Select an agent first</option>{activeAgent?.allowed_operations.includes('INSPECT') && <option value="INSPECT">Inspect and protect (no model required)</option>}{activeAgent?.allowed_operations.includes('SUMMARIZE') && <option value="SUMMARIZE">Summarize through local Ollama</option>}</select></label>
@@ -307,9 +307,9 @@ export function AgentWorkspacePage() {
       </form>}
       {(tab === 'Workflows' || tab === 'Command Center') && <>
         <DataTable label="Agent executions" rows={rows} rowKey={(row) => row.id} emptyTitle="No executions yet" emptyDescription="Use the gateway to run a task against one of your uploaded documents." columns={[
-          { key: 'id', title: 'Execution', render: (row) => <button className="text-blue-300 underline" onClick={() => { setSelectedExecution(row.id); setParams({ tab: 'Workflows' }); }}>{row.id.slice(0, 8)}</button> },
+          { key: 'id', title: 'Execution', render: (row) => <button className="text-emerald-300 underline" onClick={() => { setSelectedExecution(row.id); setParams({ tab: 'Workflows' }); }}>{row.id.slice(0, 8)}</button> },
           { key: 'operation', title: 'Task / purpose', render: (row) => `${row.operation} / ${row.purpose}` },
-          { key: 'state', title: 'State', render: (row) => <span className={row.state === 'COMPLETED' ? 'text-emerald-300' : row.state === 'BLOCKED' || row.state === 'FAILED' ? 'text-red-300' : 'text-blue-300'}>{row.state}</span> },
+          { key: 'state', title: 'State', render: (row) => <span className={row.state === 'COMPLETED' ? 'text-emerald-300' : row.state === 'BLOCKED' || row.state === 'FAILED' ? 'text-red-300' : 'text-emerald-300'}>{row.state}</span> },
           { key: 'decision', title: 'Gateway decision', render: (row) => row.decision },
           { key: 'time', title: 'Created', render: (row) => new Date(row.created_at).toLocaleString() },
         ]} />
@@ -322,7 +322,7 @@ export function AgentWorkspacePage() {
         {activeExecution.error_code && <div role="alert" className="text-sm text-red-300"><p>{executionError(activeExecution.error_code)}</p><details className="mt-2 text-xs"><summary>Technical details</summary><p>{activeExecution.error_code}</p></details></div>}
         <div className="flex flex-wrap gap-3">
           {!terminal.includes(activeExecution.state) && <Button disabled={busy} className="border border-slate-600 bg-transparent" onClick={() => runAction(activeExecution, 'cancel')}>Cancel execution</Button>}
-          {activeExecution.state === 'WAITING_FOR_APPROVAL' && <><Link className="text-blue-300" to="/agents?tab=Approvals">Open human approval queue</Link>{activeExecution.approval?.status === 'APPROVED' && <Button disabled={busy || !credential} onClick={() => runAction(activeExecution, 'resume')}>Resume approved execution</Button>}</>}
+          {activeExecution.state === 'WAITING_FOR_APPROVAL' && <><Link className="text-emerald-300" to="/agents?tab=Approvals">Open human approval queue</Link>{activeExecution.approval?.status === 'APPROVED' && <Button disabled={busy || !credential} onClick={() => runAction(activeExecution, 'resume')}>Resume approved execution</Button>}</>}
           {activeExecution.state === 'FAILED' && ['LOCAL_EXECUTOR_UNAVAILABLE', 'EXECUTION_INTERRUPTED'].includes(activeExecution.error_code) && activeExecution.retry_count < 1 && !activeExecution.messages.some((message) => message.task_type === 'FORWARD') && <Button disabled={busy || !credential} onClick={() => runAction(activeExecution, 'retry')}>Retry interrupted pre-forward execution</Button>}
         </div>
         {activeExecution.summary.classification && <div className="grid gap-3 sm:grid-cols-3">
@@ -343,7 +343,7 @@ export function AgentWorkspacePage() {
         ]} />
         <h3 className="font-medium">Gateway progress and evidence</h3>
         <p className="text-xs text-slate-400">Only steps recorded by the backend are shown. A missing step has not been reported as complete.</p>
-        <ol className="space-y-3 border-l border-blue-500/30 pl-4">{activeExecution.messages.map((message) => <li key={message.id} className="text-sm">
+        <ol className="space-y-3 border-l border-emerald-500/30 pl-4">{activeExecution.messages.map((message) => <li key={message.id} className="text-sm">
           <p>{message.sequence}. {stepDescriptions[message.task_type] || message.task_type.replace(/_/g, ' ')} · {message.status.replace(/_/g, ' ')}</p>
           <details className="text-xs text-slate-400"><summary>Technical evidence · {new Date(message.timestamp).toLocaleTimeString()}</summary><p className="break-all">{message.sender_agent_id} → {message.receiver_agent_id} · {message.task_type} · {message.input_reference} → {message.output_reference}</p></details>
         </li>)}</ol>
@@ -357,7 +357,7 @@ export function AgentWorkspacePage() {
           { key: 'state', title: 'Decision / expiry', render: (row) => `${row.approval?.status} / ${row.approval ? new Date(row.approval.expires_at).toLocaleString() : ''}` },
           { key: 'risk', title: 'Risk / verification', render: (row) => `${row.summary.risk?.risk_score ?? 'Unavailable'} / ${row.summary.verification_status || 'Unavailable'}` },
           { key: 'explanation', title: 'Policy explanation', render: (row) => row.summary.policy_evaluation?.explanations.join(' ') || 'Review required by the active policy.' },
-          { key: 'details', title: 'Details', render: (row) => <button className="text-blue-300 underline" onClick={() => { setSelectedExecution(row.id); setParams({ tab: 'Workflows' }); }}>View request</button> },
+          { key: 'details', title: 'Details', render: (row) => <button className="text-emerald-300 underline" onClick={() => { setSelectedExecution(row.id); setParams({ tab: 'Workflows' }); }}>View request</button> },
           { key: 'action', title: 'Review', render: (row) => row.approval?.status === 'PENDING' ? String(row.requested_by_id) === String(user.data?.data.id) ? 'A different authorized reviewer is required.' : <div className="flex gap-2">{(['APPROVED', 'REJECTED'] as const).map((decision) => <Button key={decision} disabled={busy || reviewReason.trim().length < 8 || Date.parse(row.approval!.expires_at) <= Date.now()} onClick={() => void act(async () => {
             await agentApi.decide(row.approval!.id, decision, reviewReason); setReviewReason(''); setSuccess(`Review ${decision.toLowerCase()}. The requester must explicitly resume an approved execution.`);
           })}>{decision === 'APPROVED' ? 'Approve' : 'Reject'}</Button>)}</div> : row.approval?.reason || 'No pending action' },

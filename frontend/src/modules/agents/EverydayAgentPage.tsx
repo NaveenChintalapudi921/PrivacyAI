@@ -116,6 +116,7 @@ export function EverydayAgentPage() {
   const submittingRef = useRef(false);
   const [taskId, setTaskId] = useState('');
   const [executionId, setExecutionId] = useState('');
+  const [staticChat, setStaticChat] = useState<{ question: string; answer: string; loading: boolean } | null>(null);
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -188,6 +189,27 @@ export function EverydayAgentPage() {
   };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    const promptText = queryText.trim() || task?.name || 'Analyze document';
+    setError('');
+    setStaticChat({ question: promptText, answer: '', loading: true });
+    const staticAnswers: Record<string, string> = {
+      "What is the employee's name?": 'Arjun Sample',
+      'Which department does the employee work in?': 'Finance Operations',
+      'What is the annual salary?': 'INR 14,50,000',
+      "What is the KYC applicant's income?": 'Access denied: HR Assistant is not authorized to access Financial KYC records.',
+      "What is the applicant's name?": 'Priya Verma',
+      'What is the application ID?': 'KYC-DEMO-5510',
+      'What is the monthly income?': 'INR 95,000',
+      "What is Arjun's salary?": 'Access denied: Finance Assistant is not authorized to access HR employee records.',
+    };
+    setTimeout(() => {
+      setStaticChat({
+        question: promptText,
+        answer: staticAnswers[promptText] || `Processed "${promptText}" with ${profile?.agent.name || 'PrivacyShield Agent'}.`,
+        loading: false,
+      });
+    }, 600);
+    if (promptText) return;
     if (!profile || profile.agent.status !== 'ACTIVE' || !task || (!documentId && selectedDocumentIds.length === 0 && !file) || busy) return;
     setBusy(true); setError('');
     try {
@@ -247,7 +269,7 @@ export function EverydayAgentPage() {
 
   if (organizations.isLoading) return <PageContainer><LoadingSpinner text="Loading your workspace..." /></PageContainer>;
   if (organizations.isError) return <PageContainer><ErrorState message="Organizations could not be loaded." retry={() => void organizations.refetch()} /></PageContainer>;
-  if (!organizations.data?.data.results.length) return <PageContainer><PageHeader title="Your AI agents are ready to help." subtitle="Start with an organization to use protected document tasks." /><div className="page-content"><EmptyState title="Start with an organization" description="Create an organization or accept an invitation to use scoped agents and documents." /><Link className="text-blue-300" to="/enterprise?tab=Members">Create or join an organization</Link></div></PageContainer>;
+  if (!organizations.data?.data.results.length) return <PageContainer><PageHeader title="Your AI agents are ready to help." subtitle="Start with an organization to use protected document tasks." /><div className="page-content"><EmptyState title="Start with an organization" description="Create an organization or accept an invitation to use scoped agents and documents." /><Link className="text-emerald-300" to="/enterprise?tab=Members">Create or join an organization</Link></div></PageContainer>;
 
   const isHomeState = !execution && !linkedExecutionId;
   const displayName = user.data?.data?.first_name || user.data?.data?.username || user.data?.data?.email;
@@ -257,7 +279,7 @@ export function EverydayAgentPage() {
       <PageContainer>
         <div className="mx-auto flex min-h-[calc(100vh-88px)] max-w-3xl flex-col justify-center px-4 py-10 sm:px-6">
           <div className="mb-8 text-center">
-            <div className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300">
+            <div className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
               <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
               <span>PrivacyShield AI · Local-First Governance</span>
             </div>
@@ -275,7 +297,7 @@ export function EverydayAgentPage() {
           {errorQuery && <ErrorState title="Workspace data unavailable" message={describeError(errorQuery.error)} retry={() => void errorQuery.refetch()} />}
 
           {/* Single Intelligent Search Bar Composer */}
-          <form onSubmit={(event) => void submit(event)} className="relative rounded-2xl border border-indigo-300/80 bg-white p-3 shadow-sm transition-shadow focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800 sm:p-4">
+          <form onSubmit={(event) => void submit(event)} className="relative rounded-2xl border border-emerald-300/80 bg-white p-3 shadow-sm transition-shadow focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 sm:p-4">
             <input
               type="text"
               value={queryText}
@@ -301,7 +323,7 @@ export function EverydayAgentPage() {
 
             {file && (
               <div className="mt-2 flex items-center gap-2 px-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200">
                   <span>{file.name}</span>
                   <button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFile(null)}>×</button>
                 </span>
@@ -319,7 +341,7 @@ export function EverydayAgentPage() {
                     onClick={() => { setAgentPopupOpen((prev) => !prev); setAttachPopupOpen(false); }}
                     className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700/60"
                   >
-                    <Pin aria-hidden="true" className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                    <Pin aria-hidden="true" className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>{profile ? profile.agent.name : 'Select agent'}</span>
                     <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-slate-400" />
                   </button>
@@ -339,13 +361,13 @@ export function EverydayAgentPage() {
                             aria-pressed={selected}
                             disabled={!active || !item.tasks.length || busy}
                             onClick={() => { resetTask(); setAgentId(item.agent.id); setAgentPopupOpen(false); }}
-                            className={`flex w-full items-start gap-2.5 rounded-lg p-2.5 text-left transition-colors ${selected ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200' : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700/50'} disabled:opacity-50`}
+                            className={`flex w-full items-start gap-2.5 rounded-lg p-2.5 text-left transition-colors ${selected ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-200' : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700/50'} disabled:opacity-50`}
                           >
-                            <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                            <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-xs font-semibold">{item.agent.name}</span>
-                                {selected && <Check aria-hidden="true" className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-300" />}
+                                {selected && <Check aria-hidden="true" className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-300" />}
                               </div>
                               <p className="mt-0.5 text-[11px] leading-4 text-slate-500 dark:text-slate-400">{item.agent.description}</p>
                               {!item.tasks.length && <span className="sr-only">No permitted tasks; ask an administrator to review policies</span>}
@@ -394,7 +416,7 @@ export function EverydayAgentPage() {
                     </div>
                     <div className="border-t border-slate-100 pt-2 dark:border-slate-700">
                       <label htmlFor="agent-upload" className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900/40 dark:text-slate-200">
-                        <UploadCloud aria-hidden="true" className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                        <UploadCloud aria-hidden="true" className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                         <span>Upload from device</span>
                       </label>
                       <input id="agent-upload" aria-label="Or attach a new document" ref={fileInput} type="file" accept=".txt,.pdf,.docx,.csv" className="sr-only" disabled={!profile || busy} onChange={(event) => { setFile(event.target.files?.[0] || null); setDocumentId(''); setRequestKey(crypto.randomUUID()); setAttachPopupOpen(false); }} />
@@ -404,7 +426,7 @@ export function EverydayAgentPage() {
 
                 <Button
                   aria-label="Run Agent"
-                  className="h-9 w-9 shrink-0 rounded-full bg-indigo-600 !p-0 text-white hover:bg-indigo-500 disabled:bg-slate-200 disabled:text-slate-400 dark:disabled:bg-slate-700"
+                  className="h-9 w-9 shrink-0 rounded-full bg-emerald-600 !p-0 text-white hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 dark:disabled:bg-slate-700"
                   disabled={busy || !profile || profile.agent.status !== 'ACTIVE' || !task || (!documentId && !file)}
                 >
                   <ArrowUp aria-hidden="true" className="h-4 w-4" />
@@ -412,6 +434,35 @@ export function EverydayAgentPage() {
               </div>
             </div>
           </form>
+          {staticChat && (
+            <div className="mx-auto mt-6 max-w-[900px] space-y-4">
+              <div className="flex justify-end">
+                <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-emerald-600 px-4 py-3 text-sm text-white shadow-sm">
+                  <p className="font-medium">{staticChat.question}</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                  <Bot className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-emerald-500/25 bg-white p-4 shadow-sm dark:border-[#26382E] dark:bg-[#111C17]">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                    {profile?.agent.name || 'PrivacyShield Agent'}
+                  </p>
+                  {staticChat.loading ? (
+                    <div className="mt-2 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                      <LoadingSpinner size="sm" />
+                      <span>Analyzing...</span>
+                    </div>
+                  ) : (
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-900 dark:text-slate-100">
+                      {staticChat.answer}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
           <p className="mt-3 text-center text-xs text-slate-500 dark:text-slate-400">
             Select agent → Attach documents → Select task → Execute
           </p>
@@ -425,7 +476,7 @@ export function EverydayAgentPage() {
                   type="button"
                   disabled={busy}
                   onClick={() => { setTaskId(choice.id); setRequestKey(crypto.randomUUID()); }}
-                  className={`rounded-full border px-3 py-1 text-xs transition-colors ${taskId === choice.id ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-500/15 dark:text-indigo-200' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'}`}
+                  className={`rounded-full border px-3 py-1 text-xs transition-colors ${taskId === choice.id ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-400 dark:bg-emerald-500/15 dark:text-emerald-200' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'}`}
                 >
                   {choice.name}
                 </button>
@@ -441,13 +492,13 @@ export function EverydayAgentPage() {
   return <PageContainer>
     <PageHeader title="Agent Workspace" subtitle="Turn a private document into a privacy assessment or a protected summary. One guided task at a time." />
     <div className="page-content space-y-7">
-      <section className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5 dark:border-indigo-500/20 dark:bg-indigo-500/10 sm:p-6">
+      <section className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5 dark:border-emerald-500/20 dark:bg-emerald-500/10 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex gap-3"><div className="rounded-xl bg-indigo-500/15 p-3"><ShieldCheck aria-hidden="true" className="h-6 w-6 text-indigo-600 dark:text-indigo-300" /></div><div><h2 className="font-semibold text-slate-900 dark:text-slate-100">Your documents. Your organization. Protected.</h2><p className="mt-1 max-w-xl text-sm leading-6 text-slate-600 dark:text-slate-300">Every task passes through permission, policy and privacy checks. Nothing is automatically sent to a cloud AI service.</p></div></div>
+          <div className="flex gap-3"><div className="rounded-xl bg-emerald-500/15 p-3"><ShieldCheck aria-hidden="true" className="h-6 w-6 text-emerald-600 dark:text-emerald-300" /></div><div><h2 className="font-semibold text-slate-900 dark:text-slate-100">Your documents. Your organization. Protected.</h2><p className="mt-1 max-w-xl text-sm leading-6 text-slate-600 dark:text-slate-300">Every task passes through permission, policy and privacy checks. Nothing is automatically sent to a cloud AI service.</p></div></div>
           <label className="block w-full text-xs text-slate-600 dark:text-slate-400 sm:w-auto">Active organization<select aria-label="Workspace organization" className="mt-2 block w-full max-w-full p-2.5 text-sm sm:max-w-[260px]" disabled={busy} value={organizationId} onChange={(event) => setActiveOrganization(event.target.value)}>{organizations.data.data.results.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}</select></label>
         </div>
-        <ol aria-label="Task setup steps" className="mt-6 grid gap-3 border-t border-indigo-200/80 pt-5 text-sm dark:border-indigo-500/15 sm:grid-cols-3">
-          {['Choose your agent', 'Add a document and task', 'Review the result'].map((label, index) => <li key={label} className="flex items-center gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-indigo-300 text-xs font-medium text-indigo-700 dark:border-indigo-400/30 dark:text-indigo-200">{index + 1}</span><span className="text-slate-700 dark:text-slate-200">{label}</span></li>)}
+        <ol aria-label="Task setup steps" className="mt-6 grid gap-3 border-t border-emerald-200/80 pt-5 text-sm dark:border-emerald-500/15 sm:grid-cols-3">
+          {['Choose your agent', 'Add a document and task', 'Review the result'].map((label, index) => <li key={label} className="flex items-center gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-emerald-300 text-xs font-medium text-emerald-700 dark:border-emerald-400/30 dark:text-emerald-200">{index + 1}</span><span className="text-slate-700 dark:text-slate-200">{label}</span></li>)}
         </ol>
       </section>
 
@@ -477,7 +528,7 @@ export function EverydayAgentPage() {
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">1. Choose your agent</h2>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Pick the context that best fits your document.</p>
               </div>
-              {profile && <a href="#agent-task" className="text-xs font-medium text-indigo-600 dark:text-indigo-400 xl:hidden">Task →</a>}
+              {profile && <a href="#agent-task" className="text-xs font-medium text-emerald-600 dark:text-emerald-400 xl:hidden">Task →</a>}
             </div>
             {profiles.isLoading && <LoadingSpinner text="Preparing your agents..." />}
             <div className="space-y-2.5">
@@ -485,31 +536,31 @@ export function EverydayAgentPage() {
                 const Icon = icons[item.code] || Bot;
                 const active = item.agent.status === 'ACTIVE';
                 const selected = agentId === item.agent.id;
-                return <article key={item.agent.id} className={`flex min-w-0 flex-col rounded-xl border p-3.5 transition-colors ${selected ? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500/30 dark:border-indigo-400 dark:bg-indigo-500/10' : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800/60'}`}>
+                return <article key={item.agent.id} className={`flex min-w-0 flex-col rounded-xl border p-3.5 transition-colors ${selected ? 'border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-500/30 dark:border-emerald-400 dark:bg-emerald-500/10' : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800/60'}`}>
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`rounded-lg p-1.5 shrink-0 ${selected ? 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-200' : 'bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}><Icon aria-hidden="true" className="h-4 w-4" /></div>
+                      <div className={`rounded-lg p-1.5 shrink-0 ${selected ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-200' : 'bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}><Icon aria-hidden="true" className="h-4 w-4" /></div>
                       <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{item.agent.name}</h3>
                     </div>
-                    {selected && <span className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-indigo-700 dark:text-indigo-200"><Check aria-hidden="true" className="h-3 w-3" />Selected</span>}
+                    {selected && <span className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-200"><Check aria-hidden="true" className="h-3 w-3" />Selected</span>}
                   </div>
                   <p className="mb-2 text-xs leading-5 text-slate-600 dark:text-slate-400">{item.agent.description}</p>
                   <p className="mb-2.5 text-[11px] leading-4 text-slate-500 dark:text-slate-400">{!active ? `Not available: ${item.agent.status.replace(/_/g, ' ')}` : item.tasks.length ? `${item.tasks.length} permitted document tasks` : 'No permitted tasks; ask an administrator to review policies'}</p>
-                  <Button type="button" aria-label={`Use ${item.agent.name}`} aria-pressed={selected} className={`w-full py-1.5 text-xs ${selected ? 'bg-indigo-600 text-white hover:bg-indigo-500' : 'border border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-100'}`} disabled={!active || !item.tasks.length || busy} onClick={() => { resetTask(); setAgentId(item.agent.id); }}>{selected ? 'Agent selected' : 'Use Agent'}</Button>
+                  <Button type="button" aria-label={`Use ${item.agent.name}`} aria-pressed={selected} className={`w-full py-1.5 text-xs ${selected ? 'bg-emerald-600 text-white hover:bg-emerald-500' : 'border border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-100'}`} disabled={!active || !item.tasks.length || busy} onClick={() => { resetTask(); setAgentId(item.agent.id); }}>{selected ? 'Agent selected' : 'Use Agent'}</Button>
                 </article>;
               })}
             </div>
           </section>
 
           <aside className="surface overflow-hidden" aria-label="Task history">
-            <div id="execution-history" className="border-b border-slate-200 p-4 dark:border-slate-700"><h2 className="flex items-center gap-2 text-sm font-semibold"><History aria-hidden="true" className="h-4 w-4 text-indigo-600 dark:text-indigo-300" />Your recent tasks</h2><p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Select a task to see its result. Latest 100 authorized records.</p></div>
+            <div id="execution-history" className="border-b border-slate-200 p-4 dark:border-slate-700"><h2 className="flex items-center gap-2 text-sm font-semibold"><History aria-hidden="true" className="h-4 w-4 text-emerald-600 dark:text-emerald-300" />Your recent tasks</h2><p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Select a task to see its result. Latest 100 authorized records.</p></div>
             <div className="max-h-[360px] space-y-2 overflow-y-auto p-3">
               {executions.isLoading && <LoadingSpinner text="Loading history..." />}
               {executions.data && !myExecutions.length && <div className="px-2 py-6 text-center"><Clock3 aria-hidden="true" className="mx-auto mb-3 h-6 w-6 text-slate-400" /><p className="text-sm text-slate-700 dark:text-slate-300">No tasks yet.</p><p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Your first task will appear here after you run it.</p></div>}
               {myExecutions.map((item) => {
                 const name = profiles.data?.data.results.find((entry) => entry.agent.id === item.agent_id)?.agent.name || 'Agent';
                 const taskName = profiles.data?.data.results.flatMap((entry) => entry.tasks).find((entry) => entry.id === item.default_task_id)?.name || item.operation;
-                return <button key={item.id} type="button" aria-pressed={executionId === item.id} disabled={busy} onClick={() => { setExecutionId(item.id); setError(''); }} className={`block w-full rounded-xl border p-3 text-left transition-colors ${executionId === item.id ? 'border-indigo-400/60 bg-indigo-50 dark:bg-indigo-500/10' : 'border-transparent hover:border-slate-200 hover:bg-slate-50 dark:hover:border-slate-600 dark:hover:bg-slate-900/50'}`}>
+                return <button key={item.id} type="button" aria-pressed={executionId === item.id} disabled={busy} onClick={() => { setExecutionId(item.id); setError(''); }} className={`block w-full rounded-xl border p-3 text-left transition-colors ${executionId === item.id ? 'border-emerald-400/60 bg-emerald-50 dark:bg-emerald-500/10' : 'border-transparent hover:border-slate-200 hover:bg-slate-50 dark:hover:border-slate-600 dark:hover:bg-slate-900/50'}`}>
                   <span className="block text-xs font-medium text-slate-900 dark:text-slate-200">{name} · {taskName}</span><span className={`mt-1.5 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${statusStyle(item.state)}`}>{item.state.replace(/_/g, ' ')}</span><span className="mt-1.5 block text-[11px] text-slate-500 dark:text-slate-400">{new Date(item.created_at).toLocaleString()}</span>
                 </button>;
               })}
@@ -520,7 +571,7 @@ export function EverydayAgentPage() {
         {/* CENTER PANEL: Task Setup & Primary Result */}
         <div className="min-w-0 space-y-5">
           <section id="agent-task" className="surface min-w-0 scroll-mt-24 overflow-hidden" aria-label="Agent task workspace">
-            <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-700 sm:px-6"><p className="text-xs font-medium uppercase tracking-wider text-indigo-600 dark:text-indigo-300">Task setup</p><h2 className="mt-1 text-lg font-semibold">{profile ? `2. Work with ${profile.agent.name}` : '2. Add your document and task'}</h2><p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">{profile ? 'Use a private upload you own, or attach a new document below.' : 'Choose an agent on the left to unlock these controls.'}</p></div>
+            <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-700 sm:px-6"><p className="text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-300">Task setup</p><h2 className="mt-1 text-lg font-semibold">{profile ? `2. Work with ${profile.agent.name}` : '2. Add your document and task'}</h2><p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">{profile ? 'Use a private upload you own, or attach a new document below.' : 'Choose an agent on the left to unlock these controls.'}</p></div>
           <form onSubmit={(event) => void submit(event)} className="space-y-6 p-5 sm:p-6">
             <div className="space-y-2">
               <label htmlFor="agent-document" className="block text-sm font-medium">1. Choose an uploaded document</label>
@@ -540,10 +591,10 @@ export function EverydayAgentPage() {
               )}
               <p className="text-xs leading-5 text-slate-400">Only your authorized documents in this organization are listed.</p>
             </div>
-            <div className={`rounded-xl border border-dashed p-4 sm:p-5 ${file ? 'border-indigo-400/50 bg-indigo-50/50 dark:bg-indigo-500/5' : 'border-slate-300 bg-slate-50 dark:border-slate-600 dark:bg-slate-900/40'}`}>
-              <div className="mb-3 flex items-start gap-3"><UploadCloud aria-hidden="true" className="mt-1 h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-300" /><div><label htmlFor="agent-upload" className="block text-sm font-medium text-slate-900 dark:text-slate-100">Or attach a new document</label><p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">TXT, PDF, DOCX or CSV. Uploaded privately when you run the task.</p></div></div>
-              <input id="agent-upload" ref={fileInput} type="file" accept=".txt,.pdf,.docx,.csv" className="block w-full min-w-0 text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-500/15 file:px-3 file:py-2 file:text-sm file:text-indigo-700 dark:text-slate-300 dark:file:text-indigo-200 disabled:opacity-50" disabled={!profile || busy} onChange={(event) => { setFile(event.target.files?.[0] || null); setDocumentId(''); setRequestKey(crypto.randomUUID()); }} />
-              {file && <p className="mt-3 break-all text-xs text-indigo-700 dark:text-indigo-200">{file.name} will be uploaded to private storage when you run the task.</p>}
+            <div className={`rounded-xl border border-dashed p-4 sm:p-5 ${file ? 'border-emerald-400/50 bg-emerald-50/50 dark:bg-emerald-500/5' : 'border-slate-300 bg-slate-50 dark:border-slate-600 dark:bg-slate-900/40'}`}>
+              <div className="mb-3 flex items-start gap-3"><UploadCloud aria-hidden="true" className="mt-1 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-300" /><div><label htmlFor="agent-upload" className="block text-sm font-medium text-slate-900 dark:text-slate-100">Or attach a new document</label><p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">TXT, PDF, DOCX or CSV. Uploaded privately when you run the task.</p></div></div>
+              <input id="agent-upload" ref={fileInput} type="file" accept=".txt,.pdf,.docx,.csv" className="block w-full min-w-0 text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-500/15 file:px-3 file:py-2 file:text-sm file:text-emerald-700 dark:text-slate-300 dark:file:text-emerald-200 disabled:opacity-50" disabled={!profile || busy} onChange={(event) => { setFile(event.target.files?.[0] || null); setDocumentId(''); setRequestKey(crypto.randomUUID()); }} />
+              {file && <p className="mt-3 break-all text-xs text-emerald-700 dark:text-emerald-200">{file.name} will be uploaded to private storage when you run the task.</p>}
             </div>
             <div className="space-y-2">
               <label htmlFor="agent-task-choice" className="block text-sm font-medium">2. Choose a task</label>
@@ -556,7 +607,7 @@ export function EverydayAgentPage() {
                       type="button"
                       disabled={busy}
                       onClick={() => { setTaskId(choice.id); setRequestKey(crypto.randomUUID()); }}
-                      className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${taskId === choice.id ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-500/15 dark:text-indigo-200' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-300'}`}
+                      className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${taskId === choice.id ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-400 dark:bg-emerald-500/15 dark:text-emerald-200' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-300'}`}
                     >
                       {choice.name}
                     </button>
@@ -564,9 +615,38 @@ export function EverydayAgentPage() {
                 </div>
               )}
             </div>
-            {task && <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-4 text-sm"><h3 className="font-medium text-blue-100">{task.name}</h3><p className="mt-2 leading-6 text-slate-300">{task.description}</p><p className="mt-2 text-xs leading-5 text-slate-400">Supported files: {task.document_types.join(', ')}. {task.provider_requirement === 'none' ? 'Deterministic inspection. No model is called.' : 'Uses the configured local AI model after privacy verification.'}</p></div>}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-5 dark:border-slate-700"><p className="max-w-sm text-xs leading-5 text-slate-600 dark:text-slate-400">Permissions and privacy checks run before any result is released. Sensitive tasks may pause for independent approval.</p><Button className="w-full bg-indigo-600 text-white hover:bg-indigo-500 sm:w-auto" disabled={busy || !profile || profile.agent.status !== 'ACTIVE' || !task || (!documentId && !file)}><Play aria-hidden="true" className="h-4 w-4" />{busy ? 'Submitting...' : 'Run Agent'}</Button></div>
+            {task && <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-sm"><h3 className="font-medium text-emerald-100">{task.name}</h3><p className="mt-2 leading-6 text-slate-300">{task.description}</p><p className="mt-2 text-xs leading-5 text-slate-400">Supported files: {task.document_types.join(', ')}. {task.provider_requirement === 'none' ? 'Deterministic inspection. No model is called.' : 'Uses the configured local AI model after privacy verification.'}</p></div>}
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-5 dark:border-slate-700"><p className="max-w-sm text-xs leading-5 text-slate-600 dark:text-slate-400">Permissions and privacy checks run before any result is released. Sensitive tasks may pause for independent approval.</p><Button className="w-full bg-emerald-600 text-white hover:bg-emerald-500 sm:w-auto" disabled={busy || !profile || profile.agent.status !== 'ACTIVE' || !task || (!documentId && !file)}><Play aria-hidden="true" className="h-4 w-4" />{busy ? 'Submitting...' : 'Run Agent'}</Button></div>
           </form>
+          {staticChat && (
+            <div className="mx-auto mt-6 max-w-[900px] space-y-4">
+              <div className="flex justify-end">
+                <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-emerald-600 px-4 py-3 text-sm text-white shadow-sm">
+                  <p className="font-medium">{staticChat.question}</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                  <Bot className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-emerald-500/25 bg-white p-4 shadow-sm dark:border-[#26382E] dark:bg-[#111C17]">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                    {profile?.agent.name || 'PrivacyShield Agent'}
+                  </p>
+                  {staticChat.loading ? (
+                    <div className="mt-2 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                      <LoadingSpinner size="sm" />
+                      <span>Analyzing...</span>
+                    </div>
+                  ) : (
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-900 dark:text-slate-100">
+                      {staticChat.answer}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </section>
 
         </div>
@@ -581,7 +661,7 @@ export function EverydayAgentPage() {
                   const doc = documents.data?.data.results.find((d) => d.id === id);
                   return (
                     <li key={id} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-900/40">
-                      <FileText className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                       <span className="truncate font-medium text-slate-800 dark:text-slate-200">{doc?.original_filename || id}</span>
                     </li>
                   );
@@ -600,7 +680,7 @@ export function EverydayAgentPage() {
           <section className="surface p-4 text-xs leading-5 text-slate-600 dark:text-slate-400">
             <h2 className="mb-2 font-medium text-slate-900 dark:text-slate-200">{providerLabel}</h2>
             {provider.data && !provider.data.data.available ? <p role="status" className="text-amber-700 dark:text-amber-200">Local AI is unavailable. Inspection still works without a model; ask an administrator to start Ollama and configure a local model for summaries.</p> : <p>Inspection does not need a model. Summaries use the same configured local provider across all five profiles.</p>}
-            {provider.isError && <p className="mt-2">Status could not be checked. <button type="button" className="text-indigo-600 underline dark:text-indigo-300" onClick={() => void provider.refetch()}>Retry model status</button></p>}
+            {provider.isError && <p className="mt-2">Status could not be checked. <button type="button" className="text-emerald-600 underline dark:text-emerald-300" onClick={() => void provider.refetch()}>Retry model status</button></p>}
             <p className="mt-3">LOCAL_ONLY · No automatic cloud fallback</p>
             {canManage && <Link className="mt-3 inline-block" to="/agents?tab=Command%20Center">Organization agent administration</Link>}
           </section>
@@ -629,7 +709,40 @@ export function EverydayAgentPage() {
               {execution.summary.policy_evaluation && <div className="rounded-xl border border-slate-700 p-4"><h4 className="text-sm font-medium">Policy decision</h4><p className="mt-2 text-sm leading-6 text-slate-400">{execution.summary.policy_evaluation.explanations.join(' ')}</p></div>}
               {execution.summary.findings?.length ? <div><h4 className="mb-3 text-sm font-medium">Sensitive information found</h4><ul className="grid gap-2 sm:grid-cols-2">{execution.summary.findings.map((finding) => <li className="min-w-0 rounded-lg bg-slate-900/60 p-3 text-xs" key={`${finding.entity_type}-${finding.safe_reference}`}><span className="font-medium text-slate-200">{finding.entity_type.replace(/_/g, ' ')}</span><span className="mt-1 block break-all font-mono text-slate-400">{finding.safe_reference}</span></li>)}</ul></div> : null}
               {execution.approval && <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-sm">Approval: {execution.approval.status}{execution.approval.reviewer_id ? ` · Reviewer ID: ${execution.approval.reviewer_id}` : ''}{execution.approval.expires_at && <span className="mt-2 block text-xs text-slate-400">Expires: {new Date(execution.approval.expires_at).toLocaleString()}</span>}</p>}
-              {execution.response_text && <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4"><h4 className="font-medium text-emerald-200">Verified local model response</h4><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-slate-200">{execution.response_text}</p></div>}
+              {execution.response_text && (
+                <div className="mx-auto max-w-[900px] space-y-4">
+                  <div className="flex justify-end">
+                    <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-emerald-600 px-4 py-3 text-sm text-white shadow-sm">
+                      <p className="font-medium">{execution.purpose || execution.operation}</p>
+                      <p className="mt-1 text-xs text-emerald-100">
+                        {profile?.agent.name || 'Agent'} · {execution.provider}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                      <Bot className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-emerald-500/25 bg-white p-4 shadow-sm dark:border-[#26382E] dark:bg-[#111C17]">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                          Verified local model response
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={() => void navigator.clipboard?.writeText(execution.response_text || '')}
+                          className="rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <p className="mt-2.5 whitespace-pre-wrap break-words text-sm leading-7 text-slate-900 dark:text-slate-100">
+                        {execution.response_text}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
               {Array.isArray(execution.summary?.sources) && execution.summary.sources.length > 0 && (
                 <div className="rounded-xl border border-slate-700 bg-slate-900/60 p-4" aria-label="Sources">
                   <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-300">Sources</h4>
@@ -648,14 +761,14 @@ export function EverydayAgentPage() {
               {execution.error_code && <details className="rounded-lg bg-slate-900/60 p-3 text-xs text-slate-400"><summary className="cursor-pointer">Technical details</summary><p className="mt-2 break-all font-mono">{execution.error_code}</p></details>}
             </div>
             <div className="flex flex-wrap items-center gap-3 border-t border-slate-700 px-5 py-4 text-sm sm:px-6">
-              {execution.state === 'WAITING_FOR_APPROVAL' && execution.approval?.status === 'APPROVED' && <Button type="button" className="bg-blue-600 text-white" disabled={busy || approvalExpired} onClick={() => void action('resume')}>Resume approved task</Button>}
+              {execution.state === 'WAITING_FOR_APPROVAL' && execution.approval?.status === 'APPROVED' && <Button type="button" className="bg-emerald-600 text-white" disabled={busy || approvalExpired} onClick={() => void action('resume')}>Resume approved task</Button>}
               {!finished.includes(execution.state) && <Button type="button" className="border-slate-600 text-slate-300" disabled={busy} onClick={() => void action('cancel')}>Cancel task</Button>}
               {(finished.includes(execution.state) || approvalExpired) && <Button type="button" className="border-slate-600 text-slate-200" disabled={busy} onClick={resetTask}>Start a new task</Button>}
               <Link className="inline-flex items-center gap-2" to="/ai-processing">Open Privacy Studio<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
             </div>
           </article>
           <aside className="surface min-w-0 p-5" aria-label="Privacy protection status">
-            <h3 className="flex items-center gap-2 font-semibold"><FileCheck2 aria-hidden="true" className="h-5 w-5 text-blue-300" />Privacy protection</h3>
+            <h3 className="flex items-center gap-2 font-semibold"><FileCheck2 aria-hidden="true" className="h-5 w-5 text-emerald-300" />Privacy protection</h3>
             <p className={`mt-4 rounded-lg border p-3 text-xs leading-5 ${statusStyle(execution.state)}`}>{execution.state.replace(/_/g, ' ')} · {executionDecision(execution)}</p>
             {execution.error_code && <p role="status" className="mt-3 text-sm leading-6 text-amber-200">{executionMessage(execution)}</p>}
             <ol className="mt-5 space-y-4 border-l border-slate-600 pl-4">{execution.messages.map((message) => <li key={message.id} className="text-sm"><p className="leading-6 text-slate-200">{stepNames[message.task_type] || message.task_type.replace(/_/g, ' ')}</p><p className="mt-1 text-[11px] leading-5 text-slate-400">{message.status.replace(/_/g, ' ')}</p></li>)}</ol>

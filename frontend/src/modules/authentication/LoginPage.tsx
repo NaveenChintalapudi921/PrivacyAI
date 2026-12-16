@@ -103,7 +103,7 @@ export function LoginPage() {
             <Button
               type="submit"
               disabled={isPending}
-              className="w-full bg-blue-600 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              className="w-full bg-emerald-600 py-2 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
             >
               {isPending ? <LoadingSpinner size="sm" /> : 'Sign In'}
             </Button>

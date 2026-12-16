@@ -14,7 +14,7 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-900 dark:text-slate-50">
-      <a href="#page-content" className="sr-only z-50 rounded-lg bg-indigo-600 p-3 text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
+      <a href="#page-content" className="sr-only z-50 rounded-lg bg-emerald-600 p-3 text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         Skip to content
       </a>
       <AppSidebar

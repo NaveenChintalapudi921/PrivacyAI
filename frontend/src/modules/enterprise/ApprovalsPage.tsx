@@ -154,8 +154,8 @@ export function ApprovalsPage() {
         <div className="flex gap-4 text-sm"><Link to="/reports">My privacy reports</Link><Link to="/workspace">My agent tasks</Link></div>
       </section>}
       {role && <>
-        <section className="rounded-2xl border border-blue-500/20 bg-blue-500/5 p-5 sm:p-6">
-          <div className="flex items-start gap-3"><ShieldCheck aria-hidden="true" className="mt-1 h-6 w-6 shrink-0 text-blue-300" /><div>
+        <section className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-5 sm:p-6">
+          <div className="flex items-start gap-3"><ShieldCheck aria-hidden="true" className="mt-1 h-6 w-6 shrink-0 text-emerald-300" /><div>
             <h2 className="font-semibold">Independent review, clear decisions</h2>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">You can enter a decision reason only for a current request you are allowed to review. Your own requests need another authorized reviewer when separation of duties applies. Expired requests need a new task, not an approval.</p>
           </div></div>
@@ -165,16 +165,16 @@ export function ApprovalsPage() {
             ['all', `All requests (${reviews.length})`],
             ['ready', `Ready for your review (${readyReviews.length})`],
             ['APPROVED', 'Approved'], ['REJECTED', 'Rejected'], ['EXPIRED', 'Expired'],
-          ] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={!requestedId && filter === value} onClick={() => { setSearchParams({}); setFilter(value); }} className={`rounded-full border px-4 py-2 text-sm ${!requestedId && filter === value ? 'border-blue-400 bg-blue-500/15 text-blue-200' : 'border-slate-700 text-slate-300'}`}>{label}</button>)}
+          ] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={!requestedId && filter === value} onClick={() => { setSearchParams({}); setFilter(value); }} className={`rounded-full border px-4 py-2 text-sm ${!requestedId && filter === value ? 'border-emerald-400 bg-emerald-500/15 text-emerald-200' : 'border-slate-700 text-slate-300'}`}>{label}</button>)}
         </div>}
-        {requestedId && <p className="text-sm">Showing the linked approval request. <button className="text-blue-300 underline" onClick={() => setSearchParams({})}>Show all requests</button></p>}
+        {requestedId && <p className="text-sm">Showing the linked approval request. <button className="text-emerald-300 underline" onClick={() => setSearchParams({})}>Show all requests</button></p>}
         {requestedReview.isLoading && <LoadingSpinner text="Loading this approval request..." />}
         {requestedReview.isError && <ErrorState message="This approval request is unavailable in your active organization or you do not have access." retry={() => void requestedReview.refetch()} />}
         {(documentReviews.isLoading || agentReviews.isLoading) && <LoadingSpinner text="Loading review requests..." />}
         {documentReviews.isError && <ErrorState message="Document approval requests could not be loaded." retry={() => void documentReviews.refetch()} />}
         {agentReviews.isError && <ErrorState message="Agent approval requests could not be loaded." retry={() => void agentReviews.refetch()} />}
         {error && <ErrorState message={error} />}
-        {message && <p role="status" className="rounded-lg border border-blue-500/30 p-4 text-sm">{message}</p>}
+        {message && <p role="status" className="rounded-lg border border-emerald-500/30 p-4 text-sm">{message}</p>}
         {(!canReview || documentReviews.data) && agentReviews.data && !reviews.length && <EmptyState title="No approval requests" description="Requests appear here only when an actual task or document is held for review." />}
         {!requestedId && !!reviews.length && !visibleReviews.length && <EmptyState title={filter === 'ready' ? 'No requests you can decide' : 'No requests in this category'} description="Check All requests for the current review status." />}
         {visibleReviews.map((item) => {
@@ -188,7 +188,7 @@ export function ApprovalsPage() {
             <div className="space-y-5 p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div><p className="mb-1 text-xs font-medium uppercase tracking-wider text-slate-400">{item.kind === 'agent' ? 'Agent governance' : 'Document protection'}</p><h2 className="text-lg font-semibold">{item.kind === 'agent' ? 'Agent task approval' : 'Protected document release'}</h2></div>
-                <span className={`rounded-full border px-3 py-1 text-xs font-medium ${!canDecide ? 'border-amber-500/30 bg-amber-500/10 text-amber-200' : 'border-blue-500/30 bg-blue-500/10 text-blue-200'}`}>{expired ? 'Expired' : item.status === 'APPROVED' ? item.executionState === 'WAITING_FOR_APPROVAL' ? 'Approved — Ready to Resume' : 'Approved' : item.status === 'REJECTED' ? 'Rejected' : selfBlocked || !canReview ? 'Another reviewer needed' : !isPending(item) ? 'Task closed' : 'Ready for review'}</span>
+                <span className={`rounded-full border px-3 py-1 text-xs font-medium ${!canDecide ? 'border-amber-500/30 bg-amber-500/10 text-amber-200' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'}`}>{expired ? 'Expired' : item.status === 'APPROVED' ? item.executionState === 'WAITING_FOR_APPROVAL' ? 'Approved — Ready to Resume' : 'Approved' : item.status === 'REJECTED' ? 'Rejected' : selfBlocked || !canReview ? 'Another reviewer needed' : !isPending(item) ? 'Task closed' : 'Ready for review'}</span>
               </div>
               <dl className="grid gap-4 rounded-xl bg-slate-900/60 p-4 text-sm sm:grid-cols-2">
                 <div className="sm:col-span-2"><dt className="text-xs text-slate-400">Request ID</dt><dd className="mt-1 break-all font-mono text-xs">{item.id}</dd></div>
@@ -223,7 +223,7 @@ export function ApprovalsPage() {
               </div>}
             </div>
             {canDecide && <div className="flex flex-wrap items-center gap-3 border-t border-slate-700 bg-slate-900/30 px-5 py-4 sm:px-6">
-              <Button type="button" disabled={disabled} aria-describedby={`${fieldId}-help`} className="bg-blue-600 text-white" onClick={() => void decide(item, 'APPROVED')}>Approve Request</Button>
+              <Button type="button" disabled={disabled} aria-describedby={`${fieldId}-help`} className="bg-emerald-600 text-white" onClick={() => void decide(item, 'APPROVED')}>Approve Request</Button>
               <Button type="button" disabled={disabled} aria-describedby={`${fieldId}-help`} className="border-rose-500/40 bg-rose-500/10 text-rose-200" onClick={() => void decide(item, 'REJECTED')}>Reject Request</Button>
               <span className="text-xs text-slate-400">{busy ? 'Recording decision...' : disabled ? 'Enter a reason of at least 8 characters to enable Approve and Reject.' : 'Approval never bypasses privacy or release checks.'}</span>
             </div>}

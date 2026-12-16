@@ -65,7 +65,7 @@ export function DocumentLibraryPage({ reportsOnly = false, protectedOnly = false
       : reportsOnly
       ? 'Recorded privacy assessments, protection decisions and verification results for your documents.'
       : 'Your private uploads in the active organization. Open a document to review its processing and protected output.'}
-      action={<Link className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500" to="/ai-processing">Protect a document</Link>} />
+      action={<Link className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500" to="/ai-processing">Protect a document</Link>} />
     <div className="page-content space-y-4">
       {!organizationId ? <EmptyState title="Choose an organization" description="Select your organization above to view authorized documents." /> : <>
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -88,7 +88,7 @@ export function DocumentLibraryPage({ reportsOnly = false, protectedOnly = false
             <span>→</span>
             <span className="rounded bg-slate-200 px-2 py-0.5 dark:bg-slate-800">Classification</span>
             <span>→</span>
-            <span className="rounded bg-indigo-500/15 px-2 py-0.5 text-indigo-600 dark:text-indigo-300">Indexed</span>
+            <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-emerald-600 dark:text-emerald-300">Indexed</span>
           </div>
         </div>
         {documents.isLoading && <LoadingSpinner text="Loading private documents..." />}

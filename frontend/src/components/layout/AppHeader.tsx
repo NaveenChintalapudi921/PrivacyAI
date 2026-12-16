@@ -94,8 +94,8 @@ export function AppSidebar({ open = true, onOpenChange, collapsed = false, onCol
       {open && <div aria-hidden="true" onClick={() => onOpenChange?.(false)} className="fixed inset-0 z-40 bg-slate-950/70 lg:hidden" />}
       <aside ref={sidebar} aria-label="Main navigation" className={`fixed inset-y-0 left-0 z-50 flex h-[100dvh] flex-col border-r border-slate-200 bg-white transition-all duration-200 dark:border-slate-800 dark:bg-[#0d1526] lg:visible lg:translate-x-0 ${collapsed ? 'w-20' : 'w-64'} ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}>
         <div className="flex h-[72px] shrink-0 items-center justify-between border-b border-slate-200/80 px-4 dark:border-slate-800/80">
-          <Link to="/dashboard" onClick={() => onOpenChange?.(false)} className="flex items-center gap-3 overflow-hidden text-slate-900 hover:text-indigo-600 dark:text-slate-50 dark:hover:text-white">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-indigo-500/30 bg-indigo-500/10"><Shield className="h-5 w-5 text-indigo-500 dark:text-indigo-400" /></span>
+          <Link to="/dashboard" onClick={() => onOpenChange?.(false)} className="flex items-center gap-3 overflow-hidden text-slate-900 hover:text-emerald-600 dark:text-slate-50 dark:hover:text-white">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10"><Shield className="h-5 w-5 text-emerald-500 dark:text-emerald-400" /></span>
             {!collapsed && <span><span className="block text-sm font-semibold tracking-tight">PrivacyShield AI</span><span className="block text-[10px] tracking-[0.14em] text-slate-500 dark:text-slate-400">ENTERPRISE GOVERNANCE</span></span>}
           </Link>
           <button type="button" aria-label="Dismiss navigation" onClick={() => onOpenChange?.(false)} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 lg:hidden"><X className="h-5 w-5" /></button>
@@ -125,8 +125,8 @@ export function AppSidebar({ open = true, onOpenChange, collapsed = false, onCol
                   const Icon = item.icon;
                   return <li key={item.label}>
                     <Link to={item.path} title={collapsed ? item.label : undefined} aria-current={selected ? 'page' : undefined} onClick={() => onOpenChange?.(false)}
-                      className={`relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors ${collapsed ? 'justify-center' : ''} ${selected ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-200 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-indigo-500 dark:before:bg-indigo-400' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/80 dark:hover:text-slate-100'}`}>
-                      <Icon className={`h-[18px] w-[18px] shrink-0 ${selected ? 'text-indigo-600 dark:text-indigo-400' : ''}`} />{!collapsed && <span>{item.label}</span>}
+                      className={`relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors ${collapsed ? 'justify-center' : ''} ${selected ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-200 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-emerald-500 dark:before:bg-emerald-400' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/80 dark:hover:text-slate-100'}`}>
+                      <Icon className={`h-[18px] w-[18px] shrink-0 ${selected ? 'text-emerald-600 dark:text-emerald-400' : ''}`} />{!collapsed && <span>{item.label}</span>}
                     </Link>
                   </li>;
                 })}

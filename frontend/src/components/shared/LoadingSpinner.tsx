@@ -14,7 +14,7 @@ export function LoadingSpinner({ size = 'md', text }: LoadingSpinnerProps) {
 
   return (
     <div className="flex items-center justify-center gap-2">
-      <Loader2 className={`${sizeClasses[size]} animate-spin text-blue-500`} />
+      <Loader2 className={`${sizeClasses[size]} animate-spin text-emerald-500`} />
       {text && <span className="text-slate-400">{text}</span>}
     </div>
   );
