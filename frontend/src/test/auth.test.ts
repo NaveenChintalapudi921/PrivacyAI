@@ -9,6 +9,11 @@ import { clearAuthState } from '@services/api/axios';
 import { Route, Routes } from 'react-router-dom';
 
 vi.mock('@hooks/useAuth', () => ({
+  useEffectivePermissions: () => ({
+    data: null,
+    isLoading: false,
+    isError: false,
+  }),
   useLogin: () => ({
     mutate: vi.fn(),
     isPending: false,

@@ -19,10 +19,14 @@ class CustomUser(AbstractUser):
     REQUIRED_FIELDS = ['username']
 
     class Meta:
-        db_table = 'accounts_customuser'
+        db_table = 'users'
         verbose_name = 'User'
         verbose_name_plural = 'Users'
         ordering = ['-created_at']
 
     def __str__(self):
         return self.email
+
+
+CustomUser.groups.through._meta.db_table = 'accounts_customuser_groups'
+CustomUser.user_permissions.through._meta.db_table = 'accounts_customuser_user_permissions'

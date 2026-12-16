@@ -34,10 +34,58 @@ PERMISSIONS = [
     # AUDIT
     ('audit.read', 'Read Audit Logs', 'AUDIT', 'View tamper-evident audit records.'),
     ('audit.export', 'Export Audit Logs', 'AUDIT', 'Export tamper-evident audit records.'),
+    # ENTERPRISE RESOURCE.ACTION CATALOG
+    ('users.view', 'View Users', 'USERS', 'View organization members and user profiles.'),
+    ('users.create', 'Create Users', 'USERS', 'Invite or create organization users.'),
+    ('users.update', 'Update Users', 'USERS', 'Update user memberships and attributes.'),
+    ('users.delete', 'Delete Users', 'USERS', 'Deactivate or remove organization users.'),
+    ('documents.view', 'View Documents', 'DOCUMENT', 'View protected documents and metadata.'),
+    ('documents.upload', 'Upload Documents', 'DOCUMENT', 'Upload new documents for privacy analysis.'),
+    ('documents.delete', 'Delete Documents', 'DOCUMENT', 'Delete protected documents.'),
+    ('ai.analysis.run', 'Run AI Analysis', 'AI', 'Execute AI privacy analysis and agent workflows.'),
+    ('ai.findings.view', 'View AI Findings', 'AI', 'View AI privacy findings and risk assessments.'),
+    ('privacy.policies.manage', 'Manage Privacy Policies', 'PRIVACY', 'Create and update organization privacy policies.'),
+    ('privacy.masking.execute', 'Execute Privacy Masking', 'PRIVACY', 'Run PII/PHI masking and redaction.'),
+    ('incidents.view', 'View Incidents', 'INCIDENTS', 'View privacy and security incidents.'),
+    ('incidents.manage', 'Manage Incidents', 'INCIDENTS', 'Create, update, and resolve privacy/security incidents.'),
+    ('audit.logs.view', 'View Audit Logs', 'AUDIT', 'View tamper-evident audit records.'),
+    ('reports.export', 'Export Reports', 'REPORTS', 'Export compliance, audit, and privacy reports.'),
+    ('organization.settings.manage', 'Manage Organization Settings', 'ORGANIZATION', 'Manage organization settings and departments.'),
+    ('roles.assign', 'Assign Roles', 'ORGANIZATION', 'Assign and revoke roles within the organization.'),
+    ('permissions.manage', 'Manage Permissions', 'ORGANIZATION', 'Manage role-permission mappings within the organization.'),
 ]
 
+LEGACY_TO_NEW_PERMISSION_MAP = {
+    'document.read': ['documents.view'],
+    'document.upload': ['documents.upload'],
+    'document.delete': ['documents.delete'],
+    'document.export': ['reports.export'],
+    'agent.execute': ['ai.analysis.run'],
+    'privacy.analyze': ['ai.analysis.run', 'privacy.masking.execute'],
+    'privacy.review': ['ai.findings.view'],
+    'privacy.manage_policy': ['privacy.policies.manage'],
+    'security.review': ['incidents.view'],
+    'security.investigate': ['incidents.manage'],
+    'org.manage_members': ['users.view', 'users.create', 'users.update', 'users.delete'],
+    'org.manage_roles': ['roles.assign'],
+    'org.manage_departments': ['organization.settings.manage'],
+    'audit.read': ['audit.logs.view'],
+    'audit.export': ['reports.export'],
+}
+
 SYSTEM_ROLES = [
-    # 8 Human System Roles
+    # Human System Roles
+    {
+        'code': 'ORGANIZATION_OWNER',
+        'name': 'Organization Owner',
+        'identity_type': Role.IdentityType.HUMAN,
+        'description': 'Top-level owner of the organization with full administrative and permission management authority.',
+        'responsibilities': [
+            'Full organization ownership, billing/settings, and role/permission management',
+            'All administrative, privacy, security, compliance, and audit capabilities',
+        ],
+        'permissions': [p[0] for p in PERMISSIONS],
+    },
     {
         'code': 'ORGANIZATION_ADMIN',
         'name': 'Organization Admin',
@@ -172,6 +220,39 @@ SYSTEM_ROLES = [
             'audit.read',
         ],
     },
+    {
+        'code': 'DATA_ANALYST',
+        'name': 'Data Analyst',
+        'identity_type': Role.IdentityType.HUMAN,
+        'description': 'Analyzes documents, runs AI privacy analysis, and exports reports.',
+        'responsibilities': [
+            'View and upload documents for analysis',
+            'Run AI privacy analysis and masking',
+            'View AI findings and export reports',
+        ],
+        'permissions': [
+            'document.read', 'document.upload', 'document.export',
+            'agent.execute',
+            'privacy.analyze', 'privacy.review',
+            'documents.view', 'documents.upload',
+            'ai.analysis.run', 'ai.findings.view',
+            'privacy.masking.execute', 'reports.export',
+        ],
+    },
+    {
+        'code': 'VIEWER',
+        'name': 'Viewer',
+        'identity_type': Role.IdentityType.HUMAN,
+        'description': 'Read-only viewer of authorized documents and AI findings.',
+        'responsibilities': [
+            'View authorized documents and AI privacy findings',
+        ],
+        'permissions': [
+            'document.read',
+            'documents.view',
+            'ai.findings.view',
+        ],
+    },
     # 4 AI Agent System Roles
     {
         'code': 'AGENT_PRIVACY_ASSISTANT',
@@ -276,7 +357,11 @@ class Command(BaseCommand):
             if created:
                 roles_created += 1
 
-            desired_perm_ids = {perm_map[p_code].id for p_code in role_spec['permissions']}
+            expanded_perms = set(role_spec['permissions'])
+            for legacy_code in list(expanded_perms):
+                expanded_perms.update(LEGACY_TO_NEW_PERMISSION_MAP.get(legacy_code, []))
+
+            desired_perm_ids = {perm_map[p_code].id for p_code in expanded_perms}
             for p_id in desired_perm_ids:
                 _, rp_created = RolePermission.objects.get_or_create(
                     role=role,

@@ -8,7 +8,8 @@ import { Button } from '@components/ui/button';
 import { EmptyState } from '@components/shared/EmptyState';
 import { ErrorState } from '@components/shared/ErrorState';
 import { LoadingSpinner } from '@components/shared/LoadingSpinner';
-import { useCurrentUser } from '@hooks/useAuth';
+import { WorkspaceChat, type WorkspaceMessage } from './workspace/WorkspaceChat';
+import { useCurrentUser, useEffectivePermissions } from '@hooks/useAuth';
 import { agentApi } from '@services/api/agentApi';
 import { aiApi } from '@services/api/aiApi';
 import { enterpriseApi } from '@services/api/enterpriseApi';
@@ -116,7 +117,6 @@ export function EverydayAgentPage() {
   const submittingRef = useRef(false);
   const [taskId, setTaskId] = useState('');
   const [executionId, setExecutionId] = useState('');
-  const [staticChat, setStaticChat] = useState<Array<{ id: string; question: string; answer: string; agentName: string; loading: boolean; denied?: boolean }>>([]);
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -152,10 +152,7 @@ export function EverydayAgentPage() {
     queryKey: ['gatewayProvider', organizationId], queryFn: () => agentApi.localProviderStatus(organizationId),
     enabled: validOrganization, retry: false, staleTime: 60_000,
   });
-  const memberships = useQuery({
-    queryKey: ['agentMemberships', organizationId], queryFn: () => enterpriseApi.memberships(organizationId),
-    enabled: validOrganization && !!user.data?.data.id, staleTime: 30_000,
-  });
+  const effectivePerms = useEffectivePermissions(validOrganization && !!user.data?.data.id);
   const linkedExecution = useQuery({
     queryKey: ['workspaceExecution', organizationId, linkedExecutionId],
     queryFn: () => agentApi.execution(linkedExecutionId!),
@@ -165,9 +162,23 @@ export function EverydayAgentPage() {
   const [queryText, setQueryText] = useState('');
   const [agentPopupOpen, setAgentPopupOpen] = useState(false);
   const [attachPopupOpen, setAttachPopupOpen] = useState(false);
-  const role = memberships.data?.data.results.find((member) => String(member.user) === String(user.data?.data.id) && member.is_active)?.role;
+  const [selectedDepartment, setSelectedDepartment] = useState('');
+  const [updatingDepartment, setUpdatingDepartment] = useState(false);
+  const [conversation, setConversation] = useState<WorkspaceMessage[]>([]);
+  const role = effectivePerms.data?.roles?.[0];
   const canManage = role && ['ORGANIZATION_ADMIN', 'PRIVACY_OFFICER', 'SECURITY_ANALYST', 'READ_ONLY_AUDITOR'].includes(role);
   const profile = profiles.data?.data.results.find((item) => item.agent.id === agentId);
+  const availableDepartments = Array.from(
+    new Set(
+      (profiles.data?.data.results || [])
+        .flatMap((item) => ((item.agent as { allowed_departments?: string[] }).allowed_departments || []))
+        .map((d) => d.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  );
+  const selectedDocumentRecord = documents.data?.data.results.find(
+    (doc) => doc.id === (selectedDocumentIds[0] || documentId),
+  );
   const task = profile?.tasks.find((item) => item.id === taskId);
   const detail = linkedExecution.data?.data;
   const executionItems = detail
@@ -182,6 +193,36 @@ export function EverydayAgentPage() {
   const errorQuery = [profiles, documents, executions].find((item) => item.isError);
   const providerLabel = provider.data ? (provider.data.data.available ? 'Local AI available' : 'Local AI unavailable') : 'Local AI status unavailable';
 
+  useEffect(() => {
+    if (!execution) return;
+    const terminal = ['COMPLETED', 'FAILED', 'REJECTED', 'CANCELLED', 'WAITING_FOR_APPROVAL'].includes(execution.state);
+    setConversation((prev) =>
+      prev.map((m) =>
+        m.executionId === execution.id
+          ? {
+              ...m,
+              status: execution.state === 'FAILED' || execution.state === 'REJECTED' ? 'error' : terminal ? 'done' : 'loading',
+              content:
+                execution.summary?.risk?.reasoning ||
+                (execution.state === 'WAITING_FOR_APPROVAL'
+                  ? 'Awaiting authorized human approval before releasing output.'
+                  : `Execution state: ${execution.state}`),
+              approval: execution.approval
+                ? {
+                    id: execution.approval.id,
+                    status: execution.approval.status,
+                    expiresAt: execution.approval.expires_at,
+                    canDecide:
+                      (effectivePerms.data?.permissions ?? []).includes('agent.approve') &&
+                      String(execution.requested_by_id) !== String(user.data?.data.id),
+                  }
+                : m.approval,
+            }
+          : m,
+      ),
+    );
+  }, [execution, role, user.data?.data.id]);
+
   const resetTask = () => {
     setSearchParams({});
     setDocumentId(''); setFile(null); setTaskId(''); setExecutionId(''); setError('');
@@ -189,40 +230,24 @@ export function EverydayAgentPage() {
   };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const promptText = queryText.trim() || task?.name || 'Analyze document';
-    const msgId = crypto.randomUUID();
-    const agentName = profile?.agent.name || 'PrivacyShield Agent';
     setError('');
-    setStaticChat((prev) => [...prev, { id: msgId, question: promptText, answer: '', agentName, loading: true }]);
-    setQueryText('');
-    const staticAnswers: Record<string, string> = {
-      "What is the employee's name?": 'Arjun Sample',
-      'Which department does the employee work in?': 'Finance Operations',
-      'What is the annual salary?': 'INR 8,40,000',
-      "What is the employee's annual salary?": 'INR 8,40,000',
-      "What is the KYC applicant's income?": 'Access denied: HR Assistant is not authorized to access Financial KYC records.',
-      "What is the applicant's name?": 'Priya Verma',
-      'What is the application ID?': 'KYC-DEMO-5510',
-      'What is the monthly income?': 'INR 95,000',
-      "What is the applicant's monthly income?": 'INR 95,000',
-      "What is Arjun's salary?": 'Access denied: Finance Assistant is not authorized to access HR employee records.',
-    };
-    setTimeout(() => {
-      const ans = staticAnswers[promptText] || `Processed "${promptText}" with ${agentName}.`;
-      const isDenied = ans.startsWith('Access denied');
-      setStaticChat((prev) =>
-        prev.map((m) => (m.id === msgId ? { ...m, answer: ans, loading: false, denied: isDenied } : m))
-      );
-    }, 600);
-    if (promptText) return;
     if (!profile || profile.agent.status !== 'ACTIVE' || !task || (!documentId && selectedDocumentIds.length === 0 && !file) || busy) return;
+    const userPrompt = queryText.trim() || task.name;
+    const assistantMsgId = crypto.randomUUID();
+    const nowIso = new Date().toLocaleTimeString();
+    setConversation((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), role: 'user', content: userPrompt, timestamp: nowIso },
+      { id: assistantMsgId, role: 'assistant', content: '', agentName: profile.agent.name, status: 'loading', timestamp: nowIso },
+    ]);
+    setQueryText('');
     setBusy(true); setError('');
     try {
       let selectedDocument = documentId;
       let effectiveSelectedIds = selectedDocumentIds;
       if (file) {
         const allowedDepts = ((profile.agent as { allowed_departments?: string[] }).allowed_departments || []).filter((d: string) => Boolean(d && d.trim()));
-        const uploadDept = allowedDepts.length === 1 ? allowedDepts[0] : undefined;
+        const uploadDept = selectedDepartment || (allowedDepts.length === 1 ? allowedDepts[0] : undefined);
         const upload = await aiApi.upload(file, undefined, organizationId, uploadDept);
         if (localStorage.getItem('organizationId') !== organizationId) {
           setError('The active organization changed. Select the document and task again.');
@@ -249,9 +274,44 @@ export function EverydayAgentPage() {
       }
       setExecutionId(result.data.id);
       setRequestKey(crypto.randomUUID());
+      setConversation((prev) =>
+        prev.map((m) =>
+          m.id === assistantMsgId
+            ? {
+                ...m,
+                status: ['PENDING', 'QUEUED', 'PROCESSING'].includes(result.data.state) ? 'loading' : 'done',
+                executionId: result.data.id,
+                content: result.data.summary?.risk?.reasoning || `Execution state: ${result.data.state}`,
+                approval: result.data.approval
+                  ? {
+                      id: result.data.approval.id,
+                      status: result.data.approval.status,
+                      expiresAt: result.data.approval.expires_at,
+                      canDecide:
+                        (effectivePerms.data?.permissions ?? []).includes('agent.approve') &&
+                        String(result.data.requested_by_id) !== String(user.data?.data.id),
+                    }
+                  : undefined,
+              }
+            : m,
+        ),
+      );
       await queryClient.invalidateQueries({ queryKey: ['workspaceExecutions', organizationId] });
     } catch (caught) {
-      setError(describeError(caught));
+      const msg = describeError(caught);
+      setError(msg);
+      setConversation((prev) =>
+        prev.map((m) =>
+          m.id === assistantMsgId
+            ? {
+                ...m,
+                status: 'error',
+                content: msg,
+                unassignedDocumentId: msg.includes('not been assigned to a department') ? (selectedDocumentIds[0] || documentId) : undefined,
+              }
+            : m,
+        ),
+      );
     } finally {
       submittingRef.current = false;
       setBusy(false);
@@ -300,6 +360,37 @@ export function EverydayAgentPage() {
 
           {error && <div role="alert" className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm leading-6 text-red-700 dark:text-red-200">{error}</div>}
           {errorQuery && <ErrorState title="Workspace data unavailable" message={describeError(errorQuery.error)} retry={() => void errorQuery.refetch()} />}
+
+          <WorkspaceChat
+            messages={conversation}
+            availableDepartments={availableDepartments}
+            onRetry={() => setError('')}
+            onAssignDepartment={async (docId, dept) => {
+              await aiApi.updateDepartment(docId, dept, organizationId);
+              await queryClient.invalidateQueries({ queryKey: ['workspaceDocuments', organizationId] });
+              setConversation((prev) =>
+                prev.map((m) =>
+                  m.unassignedDocumentId === docId
+                    ? { ...m, status: 'done', unassignedDocumentId: undefined, content: `Department assigned to ${dept.toUpperCase()}. You can now re-run your task.` }
+                    : m,
+                ),
+              );
+            }}
+            onDecideApproval={async (approvalId, decision, reason) => {
+              await agentApi.decide(approvalId, decision, reason);
+              setConversation((prev) =>
+                prev.map((m) =>
+                  m.approval?.id === approvalId
+                    ? { ...m, approval: { ...m.approval, status: decision, canDecide: false } }
+                    : m,
+                ),
+              );
+              await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['workspaceExecutions', organizationId] }),
+                queryClient.invalidateQueries({ queryKey: ['agentApprovals', organizationId] }),
+              ]);
+            }}
+          />
 
           {/* Single Intelligent Search Bar Composer */}
           <form onSubmit={(event) => void submit(event)} className="relative rounded-2xl border border-emerald-300/80 bg-white p-3 shadow-sm transition-shadow focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 sm:p-4">
@@ -439,58 +530,50 @@ export function EverydayAgentPage() {
               </div>
             </div>
           </form>
-          {staticChat.length > 0 && (
-            <div className="mx-auto mt-6 max-w-[900px] space-y-5">
-              {staticChat.map((msg) => (
-                <div key={msg.id} className="space-y-4">
-                  <div className="flex justify-end">
-                    <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-emerald-600 px-4 py-3 text-sm text-white shadow-sm">
-                      <p className="font-medium">{msg.question}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                      <Bot className="h-4 w-4" />
-                    </span>
-                    {msg.denied ? (
-                      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-red-500/30 bg-red-500/5 p-4 shadow-sm">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-red-600 dark:text-red-400">
-                          Access Restricted · {msg.agentName}
-                        </p>
-                        <p className="mt-2 text-sm text-slate-900 dark:text-slate-100">
-                          I cannot answer this question using the currently selected agent because the requested information is outside its authorized document scope.
-                        </p>
-                        <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
-                          Switch to an agent authorized for the relevant document and submit your question again.
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-emerald-500/25 bg-white p-4 shadow-sm dark:border-[#26382E] dark:bg-[#111C17]">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                          {msg.agentName}
-                        </p>
-                        {msg.loading ? (
-                          <div className="mt-2 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-                            <LoadingSpinner size="sm" />
-                            <span>Analyzing...</span>
-                          </div>
-                        ) : (
-                          <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-900 dark:text-slate-100">
-                            {msg.answer}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
           <p className="mt-3 text-center text-xs text-slate-500 dark:text-slate-400">
             Select agent → Attach documents → Select task → Execute
           </p>
 
           {/* Suggested Task Prompts */}
+          {(selectedDocumentRecord || file) && (
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+              <label htmlFor="workspace-doc-department" className="font-medium">
+                Document department:
+              </label>
+              <select
+                id="workspace-doc-department"
+                aria-label="Document department"
+                disabled={busy || updatingDepartment}
+                value={file ? selectedDepartment : (selectedDocumentRecord?.department || '')}
+                onChange={async (event) => {
+                  const nextDept = event.target.value;
+                  if (file) {
+                    setSelectedDepartment(nextDept);
+                    return;
+                  }
+                  if (!selectedDocumentRecord) return;
+                  setUpdatingDepartment(true);
+                  setError('');
+                  try {
+                    await aiApi.updateDepartment(selectedDocumentRecord.id, nextDept, organizationId);
+                    await queryClient.invalidateQueries({ queryKey: ['workspaceDocuments', organizationId] });
+                  } catch (caught) {
+                    setError(describeError(caught));
+                  } finally {
+                    setUpdatingDepartment(false);
+                  }
+                }}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                <option value="">Unassigned</option>
+                {availableDepartments.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept.toUpperCase()}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {profile && profile.tasks.length > 0 && (
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2" aria-label="Suggested tasks">
               {profile.tasks.map((choice) => (
@@ -641,53 +724,6 @@ export function EverydayAgentPage() {
             {task && <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-sm"><h3 className="font-medium text-emerald-100">{task.name}</h3><p className="mt-2 leading-6 text-slate-300">{task.description}</p><p className="mt-2 text-xs leading-5 text-slate-400">Supported files: {task.document_types.join(', ')}. {task.provider_requirement === 'none' ? 'Deterministic inspection. No model is called.' : 'Uses the configured local AI model after privacy verification.'}</p></div>}
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-5 dark:border-slate-700"><p className="max-w-sm text-xs leading-5 text-slate-600 dark:text-slate-400">Permissions and privacy checks run before any result is released. Sensitive tasks may pause for independent approval.</p><Button className="w-full bg-emerald-600 text-white hover:bg-emerald-500 sm:w-auto" disabled={busy || !profile || profile.agent.status !== 'ACTIVE' || !task || (!documentId && !file)}><Play aria-hidden="true" className="h-4 w-4" />{busy ? 'Submitting...' : 'Run Agent'}</Button></div>
           </form>
-          {staticChat.length > 0 && (
-            <div className="mx-auto mt-6 max-w-[900px] space-y-5">
-              {staticChat.map((msg) => (
-                <div key={msg.id} className="space-y-4">
-                  <div className="flex justify-end">
-                    <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-emerald-600 px-4 py-3 text-sm text-white shadow-sm">
-                      <p className="font-medium">{msg.question}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                      <Bot className="h-4 w-4" />
-                    </span>
-                    {msg.denied ? (
-                      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-red-500/30 bg-red-500/5 p-4 shadow-sm">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-red-600 dark:text-red-400">
-                          Access Restricted · {msg.agentName}
-                        </p>
-                        <p className="mt-2 text-sm text-slate-900 dark:text-slate-100">
-                          I cannot answer this question using the currently selected agent because the requested information is outside its authorized document scope.
-                        </p>
-                        <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
-                          Switch to an agent authorized for the relevant document and submit your question again.
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-emerald-500/25 bg-white p-4 shadow-sm dark:border-[#26382E] dark:bg-[#111C17]">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                          {msg.agentName}
-                        </p>
-                        {msg.loading ? (
-                          <div className="mt-2 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-                            <LoadingSpinner size="sm" />
-                            <span>Analyzing...</span>
-                          </div>
-                        ) : (
-                          <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-900 dark:text-slate-100">
-                            {msg.answer}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </section>
 
         </div>

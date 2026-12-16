@@ -2,6 +2,7 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path('permissions/me/', views.effective_permissions, name='enterprise_effective_permissions'),
     path('organizations/', views.organizations, name='enterprise_organizations'),
     path('organizations/<uuid:organization_id>/memberships/', views.memberships, name='enterprise_memberships'),
     path('organizations/<uuid:organization_id>/memberships/<uuid:membership_id>/', views.membership_detail, name='enterprise_membership_detail'),

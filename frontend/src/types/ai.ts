@@ -13,6 +13,7 @@ export type ProtectedDocument = {
   file_type: string;
   file_size: number;
   checksum: string;
+  department?: string;
   created_at: string;
   job_id?: string;
   job_status?: AIJob['status'];

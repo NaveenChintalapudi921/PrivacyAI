@@ -91,7 +91,10 @@ def queue_job(job, *, provider, privacy_mode, consent, consent_timestamp, consen
             return False
 
         try:
-            process_ai_job.apply_async(args=[str(job.id)])
+            process_ai_job.apply_async(
+                args=[str(job.id)],
+                kwargs={'organization_id': str(job.organization_id)},
+            )
         except BrokerOperationalError:
             AIProcessingJob.objects.filter(
                 id=job.id,
@@ -158,11 +161,42 @@ def ai_health(request):
     })
 
 
-@api_view(['GET'])
+@api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
 def providers(request):
-    names = ['ollama', 'gemini']
-    return Response({'providers': names, 'configured': ProviderFactory.configured_name()})
+    from .models import LLMProviderConfig
+    from .providers.registry import ProviderRegistry
+    from .serializers import LLMProviderConfigSerializer
+    organization = get_request_organization(request)
+    if request.method == 'POST':
+        if organization is None:
+            return Response({'error_code': 'ORGANIZATION_REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+        from apps.enterprise.services import append_audit
+        from apps.enterprise.services.authorization import AuthorizationService
+        from apps.enterprise.services.db_context import tenant_transaction
+        with tenant_transaction(request.user, organization):
+            auth_decision = AuthorizationService.authorize_user(request.user, organization, 'organization.settings.manage')
+            if not auth_decision.allowed:
+                return Response({'error_code': auth_decision.reason_code}, status=status.HTTP_403_FORBIDDEN)
+            serializer = LLMProviderConfigSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            if serializer.validated_data.get('is_default'):
+                LLMProviderConfig.objects.filter(organization=organization, is_default=True).update(is_default=False)
+            instance = serializer.save(organization=organization, created_by=request.user)
+            append_audit(request, organization, 'LLM_PROVIDER_CREATED', str(instance.id), 'SUCCESS')
+            return Response(LLMProviderConfigSerializer(instance).data, status=status.HTTP_201_CREATED)
+
+    names = ProviderRegistry.supported_types()
+    results = []
+    if organization is not None:
+        from apps.enterprise.services.authorization import AuthorizationService
+        from apps.enterprise.services.db_context import tenant_transaction
+        with tenant_transaction(request.user, organization):
+            auth_decision = AuthorizationService.authorize_user(request.user, organization, 'compliance.read')
+            if auth_decision.allowed:
+                qs = LLMProviderConfig.objects.filter(organization=organization)
+                results = LLMProviderConfigSerializer(qs, many=True).data
+    return Response({'providers': names, 'configured': ProviderFactory.configured_name(), 'results': results})
 
 
 @api_view(['GET'])
@@ -225,18 +259,41 @@ def upload_document(request):
         return Response({'error_code': 'STORAGE_UNAVAILABLE'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
     organization = get_request_organization(request)
-    job = AIProcessingJob.objects.create(user=request.user, organization=organization)
-    document = ProtectedDocument.objects.create(
-        user=request.user,
-        job=job,
-        organization=organization,
-        department=dept,
-        original_file_reference=reference,
-        original_filename=upload.name,
-        file_type=file_type,
-        file_size=upload.size,
-        checksum=checksum,
-    )
+    dept = (request.data.get('department') or '').strip().lower() if hasattr(request, 'data') else ''
+    if organization is not None:
+        from apps.enterprise.services.authorization import AuthorizationService
+        from apps.enterprise.services.db_context import tenant_transaction
+        auth_decision = AuthorizationService.authorize_user(
+            request.user, organization, 'document.upload', department=dept
+        )
+        if not auth_decision.allowed:
+            return Response({'error_code': auth_decision.reason_code}, status=status.HTTP_403_FORBIDDEN)
+        with tenant_transaction(request.user, organization):
+            job = AIProcessingJob.objects.create(user=request.user, organization=organization)
+            document = ProtectedDocument.objects.create(
+                user=request.user,
+                job=job,
+                organization=organization,
+                department=dept,
+                original_file_reference=reference,
+                original_filename=upload.name,
+                file_type=file_type,
+                file_size=upload.size,
+                checksum=checksum,
+            )
+    else:
+        job = AIProcessingJob.objects.create(user=request.user, organization=None)
+        document = ProtectedDocument.objects.create(
+            user=request.user,
+            job=job,
+            organization=None,
+            department=dept,
+            original_file_reference=reference,
+            original_filename=upload.name,
+            file_type=file_type,
+            file_size=upload.size,
+            checksum=checksum,
+        )
     return Response({
         'document': ProtectedDocumentSerializer(document).data,
         'job': AIProcessingJobSerializer(job, context={'request': request}).data,
@@ -249,11 +306,13 @@ def document_list(request):
     organization = get_request_organization(request)
     if organization:
         from apps.enterprise.services.authorization import AuthorizationService
-        qs = ProtectedDocument.objects.filter(organization=organization).select_related('job', 'analysis').order_by('-created_at')
-        documents = [
-            doc for doc in qs
-            if AuthorizationService.authorize_user(request.user, organization, 'document.read', resource=doc).allowed
-        ]
+        from apps.enterprise.services.db_context import tenant_transaction
+        with tenant_transaction(request.user, organization):
+            qs = ProtectedDocument.objects.filter(organization=organization).select_related('job', 'analysis').order_by('-created_at')
+            documents = [
+                doc for doc in qs
+                if AuthorizationService.authorize_user(request.user, organization, 'document.read', resource=doc).allowed
+            ]
     else:
         documents = ProtectedDocument.objects.filter(user=request.user, organization__isnull=True).select_related('job', 'analysis').order_by('-created_at')
     return Response({'results': ProtectedDocumentSerializer(documents, many=True).data})
@@ -282,25 +341,46 @@ def demo_documents(request):
     } for item in demo_catalog(organization, request.user)]})
 
 
-@api_view(['GET'])
+@api_view(['GET', 'PATCH'])
 @permission_classes([IsAuthenticated])
 def document_detail(request, document_id):
+    organization = get_request_organization(request)
+    if organization is not None:
+        from apps.enterprise.services import append_audit
+        from apps.enterprise.services.authorization import AuthorizationService
+        from apps.enterprise.services.db_context import tenant_transaction
+        with tenant_transaction(request.user, organization):
+            try:
+                document = ProtectedDocument.objects.get(
+                    id=document_id,
+                    organization=organization,
+                )
+            except ProtectedDocument.DoesNotExist:
+                return Response({'error_code': 'DOCUMENT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
+            if request.method == 'PATCH':
+                dept = (request.data.get('department') or '').strip().lower()
+                auth_decision = AuthorizationService.authorize_user(
+                    request.user, organization, 'document.upload', resource=document, department=dept
+                )
+                if not auth_decision.allowed:
+                    return Response({'error_code': auth_decision.reason_code}, status=status.HTTP_403_FORBIDDEN)
+                document.department = dept
+                document.save(update_fields=['department'])
+                append_audit(request, organization, 'DOCUMENT_DEPARTMENT_UPDATED', str(document.id), 'SUCCESS')
+                return Response(ProtectedDocumentSerializer(document).data)
+            auth_decision = AuthorizationService.authorize_user(
+                request.user, organization, 'document.read', resource=document
+            )
+            if not auth_decision.allowed:
+                return Response({'error_code': auth_decision.reason_code}, status=status.HTTP_403_FORBIDDEN)
+            return Response(ProtectedDocumentSerializer(document).data)
     try:
-        organization = get_request_organization(request)
         document = ProtectedDocument.objects.get(
             id=document_id,
-            organization=organization,
+            organization__isnull=True,
+            user=request.user,
         )
     except ProtectedDocument.DoesNotExist:
-        return Response({'error_code': 'DOCUMENT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
-    if organization is not None:
-        from apps.enterprise.services.authorization import AuthorizationService
-        auth_decision = AuthorizationService.authorize_user(
-            request.user, organization, 'document.read', resource=document
-        )
-        if not auth_decision.allowed:
-            return Response({'error_code': auth_decision.reason_code}, status=status.HTTP_403_FORBIDDEN)
-    elif document.user_id != request.user.id:
         return Response({'error_code': 'DOCUMENT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
     return Response(ProtectedDocumentSerializer(document).data)
 
@@ -309,11 +389,19 @@ def document_detail(request, document_id):
 @permission_classes([IsAuthenticated])
 def document_search(request):
     organization = get_request_organization(request)
-    documents = ProtectedDocument.objects.filter(user=request.user)
     if organization:
-        documents = documents.filter(organization=organization)
-    else:
-        documents = documents.filter(organization__isnull=True)
+        from apps.enterprise.services.db_context import tenant_transaction
+        with tenant_transaction(request.user, organization):
+            documents = ProtectedDocument.objects.filter(user=request.user, organization=organization)
+            query = request.query_params.get('q', '').strip()
+            file_type = request.query_params.get('file_type')
+            if query:
+                documents = documents.filter(original_filename__icontains=query)
+            if file_type:
+                documents = documents.filter(file_type=file_type)
+            serialized = ProtectedDocumentSerializer(list(documents.order_by('-created_at')), many=True).data
+        return Response({'results': serialized})
+    documents = ProtectedDocument.objects.filter(user=request.user, organization__isnull=True)
     query = request.query_params.get('q', '').strip()
     file_type = request.query_params.get('file_type')
     if query:
@@ -464,20 +552,29 @@ def job_collection(request):
 @permission_classes([IsAuthenticated])
 def job_list(request):
     organization = get_request_organization(request)
-    jobs = AIProcessingJob.objects.filter(user=request.user)
     if organization:
-        jobs = jobs.filter(organization=organization)
-    else:
-        jobs = jobs.filter(organization__isnull=True)
+        from apps.enterprise.services.db_context import tenant_transaction
+        with tenant_transaction(request.user, organization):
+            jobs = list(AIProcessingJob.objects.filter(user=request.user, organization=organization))
+            return Response({'results': AIProcessingJobSerializer(jobs, many=True).data})
+    jobs = AIProcessingJob.objects.filter(user=request.user, organization__isnull=True)
     return Response({'results': AIProcessingJobSerializer(jobs, many=True).data})
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def job_detail(request, job_id):
+    organization = get_request_organization(request)
+    if organization:
+        from apps.enterprise.services.db_context import tenant_transaction
+        with tenant_transaction(request.user, organization):
+            try:
+                job = AIProcessingJob.objects.get(id=job_id, user=request.user, organization=organization)
+            except AIProcessingJob.DoesNotExist:
+                return Response({'error_code': 'JOB_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
+            return Response(AIProcessingJobSerializer(job).data)
     try:
-        organization = get_request_organization(request)
-        job = AIProcessingJob.objects.get(id=job_id, user=request.user, organization=organization)
+        job = AIProcessingJob.objects.get(id=job_id, user=request.user, organization__isnull=True)
     except AIProcessingJob.DoesNotExist:
         return Response({'error_code': 'JOB_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
     return Response(AIProcessingJobSerializer(job).data)
@@ -507,12 +604,25 @@ def cancel_job(request, job_id):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def job_report(request, job_id):
+    organization = get_request_organization(request)
+    if organization:
+        from apps.enterprise.services.db_context import tenant_transaction
+        with tenant_transaction(request.user, organization):
+            try:
+                job = AIProcessingJob.objects.select_related('document').get(
+                    id=job_id,
+                    user=request.user,
+                    organization=organization,
+                )
+                analysis = PrivacyAnalysis.objects.get(document=job.document)
+            except (AIProcessingJob.DoesNotExist, PrivacyAnalysis.DoesNotExist):
+                return Response({'error_code': 'REPORT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
+            return Response(analysis.report_data)
     try:
-        organization = get_request_organization(request)
         job = AIProcessingJob.objects.select_related('document').get(
             id=job_id,
             user=request.user,
-            organization=organization,
+            organization__isnull=True,
         )
         analysis = PrivacyAnalysis.objects.get(document=job.document)
     except (AIProcessingJob.DoesNotExist, PrivacyAnalysis.DoesNotExist):
@@ -524,14 +634,28 @@ def job_report(request, job_id):
 @permission_classes([IsAuthenticated])
 def job_copilot(request, job_id):
     organization = get_request_organization(request)
-    try:
-        job = AIProcessingJob.objects.get(
-            id=job_id,
-            user=request.user,
-            organization=organization,
-        )
-        analysis = PrivacyAnalysis.objects.get(document__job=job)
-    except (AIProcessingJob.DoesNotExist, PrivacyAnalysis.DoesNotExist):
+    if organization:
+        from apps.enterprise.services.db_context import tenant_transaction
+        with tenant_transaction(request.user, organization):
+            try:
+                job = AIProcessingJob.objects.get(
+                    id=job_id,
+                    user=request.user,
+                    organization=organization,
+                )
+                analysis = PrivacyAnalysis.objects.get(document__job=job)
+            except (AIProcessingJob.DoesNotExist, PrivacyAnalysis.DoesNotExist):
+                return Response({'error_code': 'REPORT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
+    else:
+        try:
+            job = AIProcessingJob.objects.get(
+                id=job_id,
+                user=request.user,
+                organization__isnull=True,
+            )
+            analysis = PrivacyAnalysis.objects.get(document__job=job)
+        except (AIProcessingJob.DoesNotExist, PrivacyAnalysis.DoesNotExist):
+            return Response({'error_code': 'REPORT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
         return Response({'error_code': 'REPORT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
     try:
         answer = answer_privacy_question(
@@ -546,17 +670,27 @@ def job_copilot(request, job_id):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def download_document(request, document_id):
-    try:
-        organization = get_request_organization(request)
-        document = ProtectedDocument.objects.select_related('analysis', 'job').get(
-            id=document_id,
-            user=request.user,
-            organization=organization,
-        )
-    except ProtectedDocument.DoesNotExist:
-        return Response({'error_code': 'DOCUMENT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
-    except PrivacyAnalysis.DoesNotExist:
-        return Response({'error_code': 'DOCUMENT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
+    organization = get_request_organization(request)
+    if organization:
+        from apps.enterprise.services.db_context import tenant_transaction
+        with tenant_transaction(request.user, organization):
+            try:
+                document = ProtectedDocument.objects.select_related('analysis', 'job').get(
+                    id=document_id,
+                    user=request.user,
+                    organization=organization,
+                )
+            except ProtectedDocument.DoesNotExist:
+                return Response({'error_code': 'DOCUMENT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
+    else:
+        try:
+            document = ProtectedDocument.objects.select_related('analysis', 'job').get(
+                id=document_id,
+                user=request.user,
+                organization__isnull=True,
+            )
+        except ProtectedDocument.DoesNotExist:
+            return Response({'error_code': 'DOCUMENT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
     if (
         document.job.organization_id != document.organization_id
         or document.job.user_id != document.user_id
@@ -629,6 +763,15 @@ def download_document(request, document_id):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def restore_pseudonym(request, document_id):
+    organization = get_request_organization(request)
+    if organization:
+        from apps.enterprise.services.db_context import tenant_transaction
+        with tenant_transaction(request.user, organization):
+            return _restore_pseudonym_impl(request, document_id)
+    return _restore_pseudonym_impl(request, document_id)
+
+
+def _restore_pseudonym_impl(request, document_id):
     placeholder = str(request.data.get('placeholder', '')).strip()
     if not placeholder:
         PseudonymizationAudit.objects.create(
@@ -681,6 +824,9 @@ def restore_pseudonym(request, document_id):
             placeholder_hint='',
         )
         return Response({'error_code': 'MAPPING_RESTORE_FAILED'}, status=status.HTTP_404_NOT_FOUND)
+
+
+        return Response({'error_code': 'MAPPING_RESTORE_FAILED'}, status=status.HTTP_404_NOT_FOUND)
     except MappingEncryptionUnavailable:
         PseudonymizationAudit.objects.create(
             user=request.user,
@@ -708,3 +854,413 @@ def restore_pseudonym(request, document_id):
         placeholder_hint='',
     )
     return Response({'error_code': 'MAPPING_RESTORE_FAILED'}, status=status.HTTP_404_NOT_FOUND)
+
+
+def _get_org_provider_or_404(request, provider_id, permission_code='compliance.read'):
+    from .models import LLMProviderConfig
+    from apps.enterprise.services.authorization import AuthorizationService
+    from apps.enterprise.services.db_context import tenant_transaction
+    organization = get_request_organization(request)
+    if organization is None:
+        return None, None, Response({'error_code': 'ORGANIZATION_REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+    with tenant_transaction(request.user, organization):
+        auth_decision = AuthorizationService.authorize_user(request.user, organization, permission_code)
+        if not auth_decision.allowed:
+            return organization, None, Response({'error_code': auth_decision.reason_code}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            config = LLMProviderConfig.objects.get(id=provider_id, organization=organization)
+        except LLMProviderConfig.DoesNotExist:
+            return organization, None, Response({'error_code': 'PROVIDER_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
+        return organization, config, None
+
+
+@api_view(['GET', 'PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def provider_detail(request, provider_id):
+    from .models import LLMProviderConfig
+    from .serializers import LLMProviderConfigSerializer
+    from apps.enterprise.services import append_audit
+    perm = 'compliance.read' if request.method == 'GET' else 'organization.settings.manage'
+    organization, config, err = _get_org_provider_or_404(request, provider_id, perm)
+    if err is not None:
+        return err
+    if request.method == 'GET':
+        return Response(LLMProviderConfigSerializer(config).data)
+    if request.method == 'DELETE':
+        config.delete()
+        append_audit(request, organization, 'LLM_PROVIDER_DELETED', str(provider_id), 'SUCCESS')
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    serializer = LLMProviderConfigSerializer(config, data=request.data, partial=True)
+    serializer.is_valid(raise_exception=True)
+    if serializer.validated_data.get('is_default'):
+        LLMProviderConfig.objects.filter(organization=organization, is_default=True).exclude(id=config.id).update(is_default=False)
+    updated = serializer.save()
+    append_audit(request, organization, 'LLM_PROVIDER_UPDATED', str(updated.id), 'SUCCESS')
+    return Response(LLMProviderConfigSerializer(updated).data)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def provider_test(request, provider_id):
+    from django.utils import timezone
+    from .providers.registry import ProviderRegistry
+    from apps.enterprise.services import append_audit
+    organization, config, err = _get_org_provider_or_404(request, provider_id, 'organization.settings.manage')
+    if err is not None:
+        return err
+    adapter = ProviderRegistry.create(
+        config.provider_type,
+        base_url=config.base_url,
+        model=config.model,
+        api_key=config.get_api_key(),
+        timeout=config.timeout_seconds,
+        max_tokens=config.max_tokens,
+    )
+    health = adapter.health_check()
+    config.last_health_status = health.available
+    config.last_health_error = health.error or ''
+    config.last_health_checked_at = timezone.now()
+    config.save(update_fields=['last_health_status', 'last_health_error', 'last_health_checked_at'])
+    append_audit(request, organization, 'LLM_PROVIDER_TESTED', str(config.id), 'SUCCESS' if health.available else 'FAILED')
+    return Response({
+        'available': health.available,
+        'provider': health.provider,
+        'model': health.model,
+        'latency_ms': health.latency_ms,
+        'error': health.error,
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def provider_models(request, provider_id):
+    from .providers.registry import ProviderRegistry
+    from .providers.exceptions import ProviderError
+    _, config, err = _get_org_provider_or_404(request, provider_id, 'compliance.read')
+    if err is not None:
+        return err
+    adapter = ProviderRegistry.create(
+        config.provider_type,
+        base_url=config.base_url,
+        model=config.model,
+        api_key=config.get_api_key(),
+        timeout=config.timeout_seconds,
+    )
+    try:
+        models = adapter.list_models()
+        return Response({'results': [{'id': m.id, 'name': m.name, 'provider': m.provider, 'capabilities': m.capabilities} for m in models]})
+    except ProviderError as exc:
+        return Response({'error_code': exc.code, 'results': []}, status=exc.status_code or status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def provider_health(request, provider_id):
+    _, config, err = _get_org_provider_or_404(request, provider_id, 'compliance.read')
+    if err is not None:
+        return err
+    return Response({
+        'id': str(config.id),
+        'provider_type': config.provider_type,
+        'model': config.model,
+        'available': config.last_health_status,
+        'error': config.last_health_error or None,
+        'checked_at': config.last_health_checked_at,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def provider_activate(request, provider_id):
+    from .models import LLMProviderConfig
+    from .serializers import LLMProviderConfigSerializer
+    from apps.enterprise.services import append_audit
+    organization, config, err = _get_org_provider_or_404(request, provider_id, 'organization.settings.manage')
+    if err is not None:
+        return err
+    is_active = bool(request.data.get('is_active', True))
+    is_default = bool(request.data.get('is_default', False))
+    if is_default:
+        LLMProviderConfig.objects.filter(organization=organization, is_default=True).exclude(id=config.id).update(is_default=False)
+        config.is_default = True
+        config.is_active = True
+    else:
+        config.is_active = is_active
+    config.save(update_fields=['is_active', 'is_default', 'updated_at'])
+    append_audit(request, organization, 'LLM_PROVIDER_ACTIVATED', str(config.id), 'SUCCESS')
+    return Response(LLMProviderConfigSerializer(config).data)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def usage_list(request):
+    from .models import LLMUsageRecord
+    from .serializers import LLMUsageRecordSerializer
+    from apps.enterprise.services.authorization import AuthorizationService
+    from apps.enterprise.services.db_context import tenant_transaction
+    organization = get_request_organization(request)
+    if organization is None:
+        return Response({'error_code': 'ORGANIZATION_REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+    with tenant_transaction(request.user, organization):
+        auth_decision = AuthorizationService.authorize_user(request.user, organization, 'audit.read')
+        if not auth_decision.allowed:
+            return Response({'error_code': auth_decision.reason_code}, status=status.HTTP_403_FORBIDDEN)
+        qs = LLMUsageRecord.objects.filter(organization=organization)[:100]
+        return Response({'results': LLMUsageRecordSerializer(qs, many=True).data})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def usage_summary(request):
+    from django.db.models import Avg, Count, Sum
+    from .models import LLMUsageRecord
+    from apps.enterprise.services.authorization import AuthorizationService
+    from apps.enterprise.services.db_context import tenant_transaction
+    organization = get_request_organization(request)
+    if organization is None:
+        return Response({'error_code': 'ORGANIZATION_REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+    with tenant_transaction(request.user, organization):
+        auth_decision = AuthorizationService.authorize_user(request.user, organization, 'audit.read')
+        if not auth_decision.allowed:
+            return Response({'error_code': auth_decision.reason_code}, status=status.HTTP_403_FORBIDDEN)
+        agg = LLMUsageRecord.objects.filter(organization=organization).aggregate(
+            total_requests=Count('id'),
+            total_input_tokens=Sum('input_tokens'),
+            total_output_tokens=Sum('output_tokens'),
+            total_tokens=Sum('total_tokens'),
+            avg_latency_ms=Avg('latency_ms'),
+        )
+        return Response({
+            'total_requests': agg['total_requests'] or 0,
+            'total_input_tokens': agg['total_input_tokens'] or 0,
+            'total_output_tokens': agg['total_output_tokens'] or 0,
+            'total_tokens': agg['total_tokens'] or 0,
+            'avg_latency_ms': round(agg['avg_latency_ms'] or 0),
+        })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def routing_status(request):
+    from .models import LLMProviderConfig
+    from .serializers import LLMProviderConfigSerializer
+    from apps.enterprise.services.authorization import AuthorizationService
+    from apps.enterprise.services.db_context import tenant_transaction
+    organization = get_request_organization(request)
+    if organization is None:
+        return Response({'error_code': 'ORGANIZATION_REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+    with tenant_transaction(request.user, organization):
+        auth_decision = AuthorizationService.authorize_user(request.user, organization, 'compliance.read')
+        if not auth_decision.allowed:
+            return Response({'error_code': auth_decision.reason_code}, status=status.HTTP_403_FORBIDDEN)
+        active = LLMProviderConfig.objects.filter(organization=organization, is_active=True)
+        default_provider = active.filter(is_default=True).first() or active.first()
+        return Response({
+            'default_provider': LLMProviderConfigSerializer(default_provider).data if default_provider else None,
+            'active_providers': LLMProviderConfigSerializer(active, many=True).data,
+        })
+
+
+def _get_org_provider_or_404(request, provider_id, permission_code='compliance.read'):
+    from .models import LLMProviderConfig
+    from apps.enterprise.services.authorization import AuthorizationService
+    from apps.enterprise.services.db_context import tenant_transaction
+    organization = get_request_organization(request)
+    if organization is None:
+        return None, None, Response({'error_code': 'ORGANIZATION_REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+    with tenant_transaction(request.user, organization):
+        auth_decision = AuthorizationService.authorize_user(request.user, organization, permission_code)
+        if not auth_decision.allowed:
+            return organization, None, Response({'error_code': auth_decision.reason_code}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            config = LLMProviderConfig.objects.get(id=provider_id, organization=organization)
+        except LLMProviderConfig.DoesNotExist:
+            return organization, None, Response({'error_code': 'PROVIDER_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
+        return organization, config, None
+
+
+@api_view(['GET', 'PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def provider_detail(request, provider_id):
+    from .models import LLMProviderConfig
+    from .serializers import LLMProviderConfigSerializer
+    from apps.enterprise.services import append_audit
+    perm = 'compliance.read' if request.method == 'GET' else 'organization.settings.manage'
+    organization, config, err = _get_org_provider_or_404(request, provider_id, perm)
+    if err is not None:
+        return err
+    if request.method == 'GET':
+        return Response(LLMProviderConfigSerializer(config).data)
+    if request.method == 'DELETE':
+        config.delete()
+        append_audit(request, organization, 'LLM_PROVIDER_DELETED', str(provider_id), 'SUCCESS')
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    serializer = LLMProviderConfigSerializer(config, data=request.data, partial=True)
+    serializer.is_valid(raise_exception=True)
+    if serializer.validated_data.get('is_default'):
+        LLMProviderConfig.objects.filter(organization=organization, is_default=True).exclude(id=config.id).update(is_default=False)
+    updated = serializer.save()
+    append_audit(request, organization, 'LLM_PROVIDER_UPDATED', str(updated.id), 'SUCCESS')
+    return Response(LLMProviderConfigSerializer(updated).data)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def provider_test(request, provider_id):
+    from django.utils import timezone
+    from .providers.registry import ProviderRegistry
+    from apps.enterprise.services import append_audit
+    organization, config, err = _get_org_provider_or_404(request, provider_id, 'organization.settings.manage')
+    if err is not None:
+        return err
+    adapter = ProviderRegistry.create(
+        config.provider_type,
+        base_url=config.base_url,
+        model=config.model,
+        api_key=config.get_api_key(),
+        timeout=config.timeout_seconds,
+        max_tokens=config.max_tokens,
+    )
+    health = adapter.health_check()
+    config.last_health_status = health.available
+    config.last_health_error = health.error or ''
+    config.last_health_checked_at = timezone.now()
+    config.save(update_fields=['last_health_status', 'last_health_error', 'last_health_checked_at'])
+    append_audit(request, organization, 'LLM_PROVIDER_TESTED', str(config.id), 'SUCCESS' if health.available else 'FAILED')
+    return Response({
+        'available': health.available,
+        'provider': health.provider,
+        'model': health.model,
+        'latency_ms': health.latency_ms,
+        'error': health.error,
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def provider_models(request, provider_id):
+    from .providers.registry import ProviderRegistry
+    from .providers.exceptions import ProviderError
+    _, config, err = _get_org_provider_or_404(request, provider_id, 'compliance.read')
+    if err is not None:
+        return err
+    adapter = ProviderRegistry.create(
+        config.provider_type,
+        base_url=config.base_url,
+        model=config.model,
+        api_key=config.get_api_key(),
+        timeout=config.timeout_seconds,
+    )
+    try:
+        models = adapter.list_models()
+        return Response({'results': [{'id': m.id, 'name': m.name, 'provider': m.provider, 'capabilities': m.capabilities} for m in models]})
+    except ProviderError as exc:
+        return Response({'error_code': exc.code, 'results': []}, status=exc.status_code or status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def provider_health(request, provider_id):
+    _, config, err = _get_org_provider_or_404(request, provider_id, 'compliance.read')
+    if err is not None:
+        return err
+    return Response({
+        'id': str(config.id),
+        'provider_type': config.provider_type,
+        'model': config.model,
+        'available': config.last_health_status,
+        'error': config.last_health_error or None,
+        'checked_at': config.last_health_checked_at,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def provider_activate(request, provider_id):
+    from .models import LLMProviderConfig
+    from .serializers import LLMProviderConfigSerializer
+    from apps.enterprise.services import append_audit
+    organization, config, err = _get_org_provider_or_404(request, provider_id, 'organization.settings.manage')
+    if err is not None:
+        return err
+    is_active = bool(request.data.get('is_active', True))
+    is_default = bool(request.data.get('is_default', False))
+    if is_default:
+        LLMProviderConfig.objects.filter(organization=organization, is_default=True).exclude(id=config.id).update(is_default=False)
+        config.is_default = True
+        config.is_active = True
+    else:
+        config.is_active = is_active
+    config.save(update_fields=['is_active', 'is_default', 'updated_at'])
+    append_audit(request, organization, 'LLM_PROVIDER_ACTIVATED', str(config.id), 'SUCCESS')
+    return Response(LLMProviderConfigSerializer(config).data)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def usage_list(request):
+    from .models import LLMUsageRecord
+    from .serializers import LLMUsageRecordSerializer
+    from apps.enterprise.services.authorization import AuthorizationService
+    from apps.enterprise.services.db_context import tenant_transaction
+    organization = get_request_organization(request)
+    if organization is None:
+        return Response({'error_code': 'ORGANIZATION_REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+    with tenant_transaction(request.user, organization):
+        auth_decision = AuthorizationService.authorize_user(request.user, organization, 'audit.read')
+        if not auth_decision.allowed:
+            return Response({'error_code': auth_decision.reason_code}, status=status.HTTP_403_FORBIDDEN)
+        qs = LLMUsageRecord.objects.filter(organization=organization)[:100]
+        return Response({'results': LLMUsageRecordSerializer(qs, many=True).data})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def usage_summary(request):
+    from django.db.models import Avg, Count, Sum
+    from .models import LLMUsageRecord
+    from apps.enterprise.services.authorization import AuthorizationService
+    from apps.enterprise.services.db_context import tenant_transaction
+    organization = get_request_organization(request)
+    if organization is None:
+        return Response({'error_code': 'ORGANIZATION_REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+    with tenant_transaction(request.user, organization):
+        auth_decision = AuthorizationService.authorize_user(request.user, organization, 'audit.read')
+        if not auth_decision.allowed:
+            return Response({'error_code': auth_decision.reason_code}, status=status.HTTP_403_FORBIDDEN)
+        agg = LLMUsageRecord.objects.filter(organization=organization).aggregate(
+            total_requests=Count('id'),
+            total_input_tokens=Sum('input_tokens'),
+            total_output_tokens=Sum('output_tokens'),
+            total_tokens=Sum('total_tokens'),
+            avg_latency_ms=Avg('latency_ms'),
+        )
+        return Response({
+            'total_requests': agg['total_requests'] or 0,
+            'total_input_tokens': agg['total_input_tokens'] or 0,
+            'total_output_tokens': agg['total_output_tokens'] or 0,
+            'total_tokens': agg['total_tokens'] or 0,
+            'avg_latency_ms': round(agg['avg_latency_ms'] or 0),
+        })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def routing_status(request):
+    from .models import LLMProviderConfig
+    from .serializers import LLMProviderConfigSerializer
+    from apps.enterprise.services.authorization import AuthorizationService
+    from apps.enterprise.services.db_context import tenant_transaction
+    organization = get_request_organization(request)
+    if organization is None:
+        return Response({'error_code': 'ORGANIZATION_REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+    with tenant_transaction(request.user, organization):
+        auth_decision = AuthorizationService.authorize_user(request.user, organization, 'compliance.read')
+        if not auth_decision.allowed:
+            return Response({'error_code': auth_decision.reason_code}, status=status.HTTP_403_FORBIDDEN)
+        active = LLMProviderConfig.objects.filter(organization=organization, is_active=True)
+        default_provider = active.filter(is_default=True).first() or active.first()
+        return Response({
+            'default_provider': LLMProviderConfigSerializer(default_provider).data if default_provider else None,
+            'active_providers': LLMProviderConfigSerializer(active, many=True).data,
+        })

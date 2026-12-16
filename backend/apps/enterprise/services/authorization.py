@@ -128,10 +128,50 @@ class AuthorizationService:
         )
 
     @classmethod
-    def has_permission(cls, assignments, permission_code: str) -> bool:
-        if not permission_code or not Permission.objects.filter(code=permission_code).exists():
+    def get_user_effective_permissions(cls, user, organization) -> set[str]:
+        """Return the set of effective permission codes for a user in an organization (fail-closed)."""
+        if user is None or not getattr(user, 'is_authenticated', False) or not getattr(user, 'is_active', False):
+            return set()
+        org_ok, _ = cls.check_organization_access(user, organization, is_agent=False)
+        if not org_ok:
+            return set()
+        assignments = cls.get_active_assignments(user, organization, is_agent=False)
+        return cls.get_effective_permissions(assignments)
+
+    @classmethod
+    def get_agent_effective_permissions(cls, agent, organization) -> set[str]:
+        """Return the set of effective permission codes for an AI agent in an organization (fail-closed)."""
+        if agent is None or not getattr(agent, 'is_active', True):
+            return set()
+        org_ok, _ = cls.check_organization_access(agent, organization, is_agent=True)
+        if not org_ok:
+            return set()
+        assignments = cls.get_active_assignments(agent, organization, is_agent=True)
+        return cls.get_effective_permissions(assignments)
+
+    @classmethod
+    def has_permission(cls, user_or_assignments, org_or_perm=None, permission: Optional[str] = None, resource=None) -> bool:
+        """Check whether a user has a permission in an organization (fail-closed).
+
+        Supports both:
+        - ``has_permission(user, organization, permission, resource=None)``
+        - Legacy ``has_permission(assignments, permission_code)``
+        """
+        if permission is None and isinstance(org_or_perm, str):
+            # Legacy signature: has_permission(assignments, permission_code)
+            permission_code = org_or_perm
+            if not permission_code or not Permission.objects.filter(code=permission_code).exists():
+                return False
+            return permission_code in cls.get_effective_permissions(user_or_assignments)
+
+        if not permission or not isinstance(permission, str):
             return False
-        return permission_code in cls.get_effective_permissions(assignments)
+        return cls.authorize_user(
+            user_or_assignments,
+            org_or_perm,
+            permission,
+            resource=resource,
+        ).allowed
 
     @classmethod
     def check_organization_access(cls, principal, organization, *, is_agent: bool = False) -> tuple[bool, str]:
@@ -267,6 +307,94 @@ class AuthorizationService:
             agent=principal if is_agent else None,
             policy=policy,
         )
+
+    @classmethod
+    def authorize_delegated_action(
+        cls,
+        user,
+        agent,
+        organization,
+        permission_code: str,
+        *,
+        task_id: str,
+        delegated_permissions: Optional[set[str]] = None,
+        expected_task_id: Optional[str] = None,
+        expires_at=None,
+        revoked: bool = False,
+        resource=None,
+    ) -> AuthorizationDecision:
+        """Authorize a human-to-agent delegated action using the intersection of human, delegated, and agent permissions."""
+        if not task_id or (expected_task_id and task_id != expected_task_id):
+            return cls._deny(
+                'AGENT', getattr(agent, 'id', None), getattr(organization, 'id', None),
+                permission_code, 'DELEGATION_TASK_MISMATCH',
+                'Delegation task scope does not match.',
+                audit_user=user, audit_org=organization,
+            )
+        if revoked:
+            return cls._deny(
+                'AGENT', getattr(agent, 'id', None), getattr(organization, 'id', None),
+                permission_code, 'DELEGATION_REVOKED',
+                'Delegation has been revoked.',
+                audit_user=user, audit_org=organization,
+            )
+        if expires_at is not None and expires_at <= timezone.now():
+            return cls._deny(
+                'AGENT', getattr(agent, 'id', None), getattr(organization, 'id', None),
+                permission_code, 'DELEGATION_EXPIRED',
+                'Delegation has expired.',
+                audit_user=user, audit_org=organization,
+            )
+
+        human_decision = cls.authorize_user(user, organization, permission_code, resource=resource)
+        if not human_decision.allowed:
+            return human_decision
+
+        if delegated_permissions is not None and permission_code not in delegated_permissions:
+            return cls._deny(
+                'AGENT', getattr(agent, 'id', None), getattr(organization, 'id', None),
+                permission_code, 'DELEGATION_SCOPE_DENIED',
+                'Permission is outside the explicitly delegated scope.',
+                audit_user=user, audit_org=organization,
+            )
+
+        return cls.authorize_agent(agent, organization, permission_code, resource=resource)
+
+    @classmethod
+    def authorize_a2a_invocation(
+        cls,
+        caller_agent,
+        receiver_agent,
+        organization,
+        permission_code: str,
+        *,
+        task_id: str,
+        resource=None,
+    ) -> AuthorizationDecision:
+        """Independently authorize an agent-to-agent (A2A) invocation at the receiving agent."""
+        if caller_agent is None or not getattr(caller_agent, 'is_active', True):
+            return cls._deny(
+                'AGENT', getattr(caller_agent, 'id', None), getattr(organization, 'id', None),
+                permission_code, 'INACTIVE_CALLER_AGENT',
+                'Calling agent must be active.',
+                audit_org=organization,
+            )
+        caller_org_ok, caller_reason = cls.check_organization_access(caller_agent, organization, is_agent=True)
+        if not caller_org_ok:
+            return cls._deny(
+                'AGENT', getattr(caller_agent, 'id', None), getattr(organization, 'id', None),
+                permission_code, caller_reason,
+                'Calling agent does not belong to the target organization.',
+                audit_org=organization,
+            )
+        if not task_id:
+            return cls._deny(
+                'AGENT', getattr(receiver_agent, 'id', None), getattr(organization, 'id', None),
+                permission_code, 'MISSING_TASK_ID',
+                'A2A invocation requires a valid task_id.',
+                audit_org=organization,
+            )
+        return cls.authorize_agent(receiver_agent, organization, permission_code, resource=resource)
 
     @classmethod
     def authorize_user(

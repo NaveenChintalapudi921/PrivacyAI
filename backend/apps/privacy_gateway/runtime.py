@@ -193,6 +193,12 @@ def _resolve_and_authorize_documents(user, organization, agent, payload):
 
 
 def create_execution(user, organization, payload, secret, *, shared_default=False):
+    from apps.enterprise.services.db_context import tenant_transaction
+    with tenant_transaction(user, organization):
+        return _create_execution_impl(user, organization, payload, secret, shared_default=shared_default)
+
+
+def _create_execution_impl(user, organization, payload, secret, *, shared_default=False):
     with gateway_lock, transaction.atomic():
         Organization.objects.select_for_update().get(pk=organization.pk)
         agent = RegisteredAgent.objects.filter(pk=payload['agent_id'], organization=organization).first()
@@ -388,21 +394,29 @@ def enqueue(execution):
 
 
 def cancel_execution(execution):
-    with gateway_lock, transaction.atomic():
-        execution = AgentExecution.objects.select_for_update().get(pk=execution.pk)
-        if execution.state in TERMINAL:
-            raise GatewayError('EXECUTION_ALREADY_TERMINAL', 409)
-        execution.state = 'CANCELLED'
-        execution.decision = 'DENY'
-        execution.error_code = 'EXECUTION_CANCELLED'
-        execution.response_text = ''
-        execution.completed_at = timezone.now()
-        execution.save()
-        audit(execution, 'AGENT_EXECUTION_CANCELLED', 'CANCELLED')
-        return execution
+    from apps.enterprise.services.db_context import tenant_transaction
+    with tenant_transaction(execution.requested_by, execution.organization):
+        with gateway_lock, transaction.atomic():
+            execution = AgentExecution.objects.select_for_update().get(pk=execution.pk)
+            if execution.state in TERMINAL:
+                raise GatewayError('EXECUTION_ALREADY_TERMINAL', 409)
+            execution.state = 'CANCELLED'
+            execution.decision = 'DENY'
+            execution.error_code = 'EXECUTION_CANCELLED'
+            execution.response_text = ''
+            execution.completed_at = timezone.now()
+            execution.save()
+            audit(execution, 'AGENT_EXECUTION_CANCELLED', 'CANCELLED')
+            return execution
 
 
 def decide_approval(approval_id, organization, reviewer, decision, reason):
+    from apps.enterprise.services.db_context import tenant_transaction
+    with tenant_transaction(reviewer, organization):
+        return _decide_approval_impl(approval_id, organization, reviewer, decision, reason)
+
+
+def _decide_approval_impl(approval_id, organization, reviewer, decision, reason):
     with gateway_lock, transaction.atomic():
         approval = AgentApproval.objects.select_for_update().select_related('execution').filter(
             pk=approval_id, execution__organization=organization,
@@ -432,6 +446,12 @@ def decide_approval(approval_id, organization, reviewer, decision, reason):
 
 
 def resume_execution(execution, user, secret, *, retry=False, shared_default=False):
+    from apps.enterprise.services.db_context import tenant_transaction
+    with tenant_transaction(user, execution.organization):
+        return _resume_execution_impl(execution, user, secret, retry=retry, shared_default=shared_default)
+
+
+def _resume_execution_impl(execution, user, secret, *, retry=False, shared_default=False):
     with gateway_lock, transaction.atomic():
         execution = AgentExecution.objects.select_for_update().select_related('agent').get(pk=execution.pk)
         if shared_default and (not execution.agent.default_code or not execution.default_task_id):

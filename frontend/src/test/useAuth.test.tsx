@@ -1,101 +1,109 @@
-import { createElement } from 'react';
-import type { ReactNode } from 'react';
+import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { signInWithPassword, signUp, signOut } = vi.hoisted(() => ({
-  signInWithPassword: vi.fn(),
-  signUp: vi.fn(),
-  signOut: vi.fn(),
+const { login, register, logout, getCurrentUser, clearAuthState } = vi.hoisted(() => ({
+  login: vi.fn(),
+  register: vi.fn(),
+  logout: vi.fn(),
+  getCurrentUser: vi.fn(),
+  clearAuthState: vi.fn(),
 }));
 
-vi.mock('@services/supabase', () => ({
-  getSupabaseClient: () => ({
-    auth: { signInWithPassword, signUp, signOut },
-  }),
+vi.mock('@services/api/endpoints', () => ({
+  authAPI: {
+    login,
+    register,
+    logout,
+    getCurrentUser,
+    updateProfile: vi.fn(),
+  },
 }));
 
-import { useLogin, useLogout, useRegister } from '@hooks/useAuth';
+vi.mock('@services/api/axios', () => ({
+  clearAuthState,
+}));
 
-function createWrapper(queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })) {
-  return ({ children }: { children: ReactNode }) =>
-    createElement(QueryClientProvider, { client: queryClient }, children);
+import { useCurrentUser, useLogin, useLogout, useRegister } from '../hooks/useAuth';
+
+function createWrapper(client: QueryClient) {
+  return ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
 }
 
-describe('Supabase authentication hooks', () => {
+describe('Django authentication hooks', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorage.clear();
-    signInWithPassword.mockResolvedValue({ error: null });
-    signUp.mockResolvedValue({ data: { session: null }, error: null });
+    login.mockResolvedValue({ data: { user: { id: 1, email: 'user@example.com' } } });
+    register.mockResolvedValue({ data: { user: { id: 1, email: 'user@example.com' } } });
+    logout.mockResolvedValue({ data: { detail: 'Logged out.' } });
+    getCurrentUser.mockResolvedValue({ data: { id: 1, email: 'user@example.com' } });
   });
 
-  it('authenticates login directly with Supabase Auth', async () => {
-    const { result } = renderHook(() => useLogin(), { wrapper: createWrapper() });
+  it('authenticates login with Django authAPI and clears stale caches', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(['documents'], ['stale-doc']);
 
-    await act(async () => {
-      await result.current.mutateAsync({
-        email: 'person@example.test',
-        password: 'Synthetic-Password-27!',
-      });
-    });
+    const { result } = renderHook(() => useLogin(), { wrapper: createWrapper(queryClient) });
+    await result.current.mutateAsync({ email: 'user@example.com', password: 'Password123!' });
 
-    expect(signInWithPassword).toHaveBeenCalledWith({
-      email: 'person@example.test',
-      password: 'Synthetic-Password-27!',
-    });
+    expect(login).toHaveBeenCalledWith({ email: 'user@example.com', password: 'Password123!' });
+    expect(clearAuthState).toHaveBeenCalled();
+    expect(queryClient.getQueryData(['documents'])).toBeUndefined();
   });
 
-  it('registers with username metadata and reports email confirmation when no session is returned', async () => {
-    const { result } = renderHook(() => useRegister(), { wrapper: createWrapper() });
+  it('propagates failed login errors', async () => {
+    login.mockRejectedValueOnce(new Error('Invalid email or password.'));
+    const queryClient = new QueryClient();
 
-    await act(async () => {
-      const response = await result.current.mutateAsync({
-        username: 'new-person',
-        email: 'person@example.test',
-        password: 'Synthetic-Password-27!',
-        password_confirmation: 'Synthetic-Password-27!',
-      });
-      expect(response).toEqual({ needsEmailConfirmation: true });
-    });
-
-    expect(signUp).toHaveBeenCalledWith({
-      email: 'person@example.test',
-      password: 'Synthetic-Password-27!',
-      options: { data: { username: 'new-person' } },
-    });
+    const { result } = renderHook(() => useLogin(), { wrapper: createWrapper(queryClient) });
+    await expect(
+      result.current.mutateAsync({ email: 'user@example.com', password: 'wrong' }),
+    ).rejects.toThrow('Invalid email or password.');
   });
 
-  it('removes previous-user organization and document caches after login', async () => {
-    const client = new QueryClient();
-    client.setQueryData(['documentLibrary', 'previous-org'], ['previous-user-document']);
-    localStorage.setItem('organizationId', 'previous-org');
-    const { result } = renderHook(() => useLogin(), { wrapper: createWrapper(client) });
+  it('registers a new user with Django authAPI without email confirmation', async () => {
+    const queryClient = new QueryClient();
+    const { result } = renderHook(() => useRegister(), { wrapper: createWrapper(queryClient) });
 
-    await act(async () => {
-      await result.current.mutateAsync({ email: 'person@example.test', password: 'Synthetic-Password-27!' });
+    const outcome = await result.current.mutateAsync({
+      first_name: 'Test',
+      last_name: 'User',
+      email: 'user@example.com',
+      password: 'Password123!',
+      confirm_password: 'Password123!',
     });
 
-    expect(client.getQueryData(['documentLibrary', 'previous-org'])).toBeUndefined();
-    expect(localStorage.getItem('organizationId')).toBeNull();
+    expect(register).toHaveBeenCalled();
+    expect(outcome).toEqual({ needsEmailConfirmation: false });
   });
 
-  it('reports sign-out failure without pretending the session was cleared', async () => {
-    const client = new QueryClient();
-    client.setQueryData(['documentLibrary', 'org'], ['synthetic-document']);
-    localStorage.setItem('organizationId', 'org');
-    signOut.mockResolvedValue({ error: new Error('Synthetic sign-out failure') });
-    const { result } = renderHook(() => useLogout(), { wrapper: createWrapper(client) });
-
-    await act(async () => {
-      await expect(result.current.mutateAsync()).rejects.toThrow('Synthetic sign-out failure');
+  it('restores current user or returns null when unauthenticated', async () => {
+    const queryClient = new QueryClient();
+    const { result } = renderHook(() => useCurrentUser(true), {
+      wrapper: createWrapper(queryClient),
     });
 
-    expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
-    expect(localStorage.getItem('organizationId')).toBe('org');
-    expect(client.getQueryData(['documentLibrary', 'org'])).toEqual(['synthetic-document']);
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(getCurrentUser).toHaveBeenCalled();
+
+    getCurrentUser.mockRejectedValueOnce(new Error('403'));
+    const queryClient2 = new QueryClient();
+    const { result: unauthResult } = renderHook(() => useCurrentUser(true), {
+      wrapper: createWrapper(queryClient2),
+    });
+    await waitFor(() => expect(unauthResult.current.isSuccess).toBe(true));
+    expect(unauthResult.current.data).toBeNull();
+  });
+
+  it('logs out via Django authAPI and clears state', async () => {
+    const queryClient = new QueryClient();
+    const { result } = renderHook(() => useLogout(), { wrapper: createWrapper(queryClient) });
+
+    await result.current.mutateAsync();
+    expect(logout).toHaveBeenCalled();
+    expect(clearAuthState).toHaveBeenCalled();
   });
 });

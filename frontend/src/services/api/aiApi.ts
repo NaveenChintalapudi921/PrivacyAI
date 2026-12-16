@@ -37,6 +37,8 @@ export const aiApi = {
   listDocuments: () => apiClient.get<{ results: ProtectedDocument[] }>('/ai/documents/'),
   listOrganizationDocuments: (organizationId: string) =>
     apiClient.get<{ results: ProtectedDocument[] }>('/ai/documents/', { headers: { 'X-Organization-ID': organizationId } }),
+  updateDepartment: (documentId: string, department: string, organizationId: string) =>
+    apiClient.patch<ProtectedDocument>(`/ai/documents/${documentId}/`, { department }, { headers: { 'X-Organization-ID': organizationId } }),
   getJob: (jobId: string) => apiClient.get<AIJob>(`/ai/jobs/${jobId}/`),
   cancelJob: (jobId: string) => apiClient.post<AIJob>(`/ai/jobs/${jobId}/cancel/`, {}),
   report: (jobId: string) => apiClient.get<AIReport>(`/ai/jobs/${jobId}/report/`),
@@ -52,4 +54,62 @@ export const aiApi = {
       `/ai/documents/${documentId}/restore/`,
       { placeholder },
     ),
+  listProviders: (organizationId: string) =>
+    apiClient.get<{ providers: string[]; configured: string; results: LLMProviderConfig[] }>(
+      '/ai/providers/', { headers: { 'X-Organization-ID': organizationId } },
+    ),
+  createProvider: (organizationId: string, payload: LLMProviderInput) =>
+    apiClient.post<LLMProviderConfig>('/ai/providers/', payload, { headers: { 'X-Organization-ID': organizationId } }),
+  updateProvider: (organizationId: string, providerId: string, payload: Partial<LLMProviderInput>) =>
+    apiClient.patch<LLMProviderConfig>(`/ai/providers/${providerId}/`, payload, { headers: { 'X-Organization-ID': organizationId } }),
+  deleteProvider: (organizationId: string, providerId: string) =>
+    apiClient.delete(`/ai/providers/${providerId}/`, { headers: { 'X-Organization-ID': organizationId } }),
+  testProvider: (organizationId: string, providerId: string) =>
+    apiClient.post<{ available: boolean; provider: string; model: string; latency_ms: number; error: string | null }>(
+      `/ai/providers/${providerId}/test/`, {}, { headers: { 'X-Organization-ID': organizationId } },
+    ),
+  activateProvider: (organizationId: string, providerId: string, payload: { is_active?: boolean; is_default?: boolean }) =>
+    apiClient.post<LLMProviderConfig>(
+      `/ai/providers/${providerId}/activate/`, payload, { headers: { 'X-Organization-ID': organizationId } },
+    ),
+  usageSummary: (organizationId: string) =>
+    apiClient.get<{ total_requests: number; total_input_tokens: number; total_output_tokens: number; total_tokens: number; avg_latency_ms: number }>(
+      '/ai/usage/summary/', { headers: { 'X-Organization-ID': organizationId } },
+    ),
 };
+
+export interface LLMProviderConfig {
+  id: string;
+  organization: string;
+  name: string;
+  provider_type: 'openai' | 'azure_openai' | 'gemini' | 'claude' | 'ollama' | 'custom';
+  base_url: string;
+  model: string;
+  has_api_key: boolean;
+  is_active: boolean;
+  is_default: boolean;
+  is_local: boolean;
+  capabilities: string[];
+  timeout_seconds: number;
+  max_tokens: number;
+  retry_count: number;
+  fallback_provider: string | null;
+  last_health_status: boolean | null;
+  last_health_error: string;
+  last_health_checked_at: string | null;
+}
+
+export interface LLMProviderInput {
+  name: string;
+  provider_type: 'openai' | 'azure_openai' | 'gemini' | 'claude' | 'ollama' | 'custom';
+  base_url?: string;
+  model: string;
+  api_key?: string;
+  is_active?: boolean;
+  is_default?: boolean;
+  is_local?: boolean;
+  timeout_seconds?: number;
+  max_tokens?: number;
+  retry_count?: number;
+  fallback_provider?: string | null;
+}

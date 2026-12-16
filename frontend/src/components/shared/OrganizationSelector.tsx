@@ -2,9 +2,11 @@ import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { enterpriseApi } from '@services/api/enterpriseApi';
+import { useQueryClient } from '@tanstack/react-query';
 import { setActiveOrganization, useActiveOrganization } from '@services/organization';
 
 export function OrganizationSelector() {
+  const queryClient = useQueryClient();
   const organizationId = useActiveOrganization();
   const organizations = useQuery({
     queryKey: ['workspaceOrganizations'],
@@ -25,7 +27,15 @@ export function OrganizationSelector() {
 
   return <label className="min-w-0 text-xs text-slate-400">
     <span className="sr-only">Active organization</span>
-    <select aria-label="Active organization" className="max-w-[200px]" value={organizationId} onChange={(event) => setActiveOrganization(event.target.value)}>
+    <select
+      aria-label="Active organization"
+      className="max-w-[200px]"
+      value={organizationId}
+      onChange={(event) => {
+        setActiveOrganization(event.target.value);
+        void queryClient.invalidateQueries({ queryKey: ['effectivePermissions'] });
+      }}
+    >
       {!organizationId && <option value="">Select an organization</option>}
       {available.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select>

@@ -2,9 +2,8 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { isAxiosError } from 'axios';
-import { useCurrentUser } from '@hooks/useAuth';
+import { useCurrentUser, useEffectivePermissions } from '@hooks/useAuth';
 import { aiApi } from '@services/api/aiApi';
-import { enterpriseApi } from '@services/api/enterpriseApi';
 import { useActiveOrganization } from '@services/organization';
 import { PageContainer, PageHeader } from '@components/layout/PageLayout';
 import { Button } from '@components/ui/button';
@@ -23,13 +22,8 @@ export function DemoDocumentsPage() {
     queryKey: ['demoDocuments', organizationId], queryFn: () => aiApi.demoDocuments(organizationId),
     enabled: !!organizationId,
   });
-  const memberships = useQuery({
-    queryKey: ['agentMemberships', organizationId], queryFn: () => enterpriseApi.memberships(organizationId),
-    enabled: !!organizationId && !!user.data,
-  });
-  const role = memberships.data?.data.results.find((item) =>
-    item.is_active && String(item.user) === String(user.data?.data.id),
-  )?.role;
+  const effectivePerms = useEffectivePermissions(!!organizationId && !!user.data);
+  const role = effectivePerms.data?.roles?.[0];
   const canCreate = !!role && ['STANDARD_USER', 'ORGANIZATION_ADMIN', 'PRIVACY_OFFICER', 'SECURITY_ANALYST'].includes(role);
   const create = async () => {
     setBusy(true); setError(''); setMessage('');
@@ -59,7 +53,7 @@ export function DemoDocumentsPage() {
         </section>
         {documents.isLoading && <LoadingSpinner text="Loading authorized demo documents..." />}
         {documents.isError && <ErrorState message="Demo documents could not be loaded." retry={() => void documents.refetch()} />}
-        {memberships.isError && <ErrorState message="Document setup permissions could not be loaded." retry={() => void memberships.refetch()} />}
+        {effectivePerms.isError && <ErrorState message="Document setup permissions could not be loaded." retry={() => void effectivePerms.refetch()} />}
         {error && <ErrorState message={error} />}
         {message && <p role="status" className="rounded-xl border border-emerald-500/30 p-4 text-sm">{message}</p>}
         <div className="grid gap-4 md:grid-cols-2">{documents.data?.data.results.map((item) => <article key={item.code} className="surface min-w-0 space-y-3 p-5">

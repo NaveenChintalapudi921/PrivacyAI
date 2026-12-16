@@ -16,7 +16,10 @@ vi.mock('@services/api/agentApi', () => ({ agentApi: {
 } }));
 vi.mock('@services/api/enterpriseApi', () => ({ enterpriseApi: { organizations: vi.fn(), memberships: vi.fn() } }));
 vi.mock('@services/api/aiApi', () => ({ aiApi: { listDocuments: vi.fn() } }));
-vi.mock('@hooks/useAuth', () => ({ useCurrentUser: () => ({ data: { data: { id: 1 } } }) }));
+vi.mock('@hooks/useAuth', () => ({
+  useCurrentUser: () => ({ data: { data: { id: 1 } } }),
+  useEffectivePermissions: () => ({ data: { roles: ['ORGANIZATION_ADMIN'], permissions: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
+}));
 
 function response<T>(data: T): AxiosResponse<T> {
   return { data, status: 200, statusText: 'OK', headers: new AxiosHeaders(), config: { headers: new AxiosHeaders() } };

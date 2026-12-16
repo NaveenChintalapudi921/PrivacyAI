@@ -19,6 +19,7 @@ from .models import (
     PolicyEvaluation, PrivacyIncident, IncidentNote, TamperEvidentAuditRecord,
     ComplianceFramework, ComplianceEvidence, DocumentCollection, DocumentFolder,
     OrganizationInvitation, DocumentVersion, DocumentTag, DocumentActivity,
+    Role, RoleAssignment,
 )
 from .serializers import (
     OrganizationSerializer, MembershipSerializer, PolicySerializer,
@@ -28,6 +29,8 @@ from .serializers import (
     InvitationSerializer, DocumentVersionSerializer, DocumentActivitySerializer,
 )
 from .analytics import build_organization_analytics
+from .services.authorization import AuthorizationService
+from .permissions import IsOrganizationMember, require_permission
 from .services import (
     DOCUMENT_REVIEWER_ROLES,
     DocumentReviewDecisionError,
@@ -52,6 +55,35 @@ EDIT_ROLES = ADMIN_ROLES + (
 INCIDENT_EDIT_ROLES = EDIT_ROLES
 
 
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def effective_permissions(request):
+    """Return the authenticated user's active organization, assigned roles, and effective permissions."""
+    organization = get_organization(request)
+    if not organization:
+        return Response({'error_code': 'ORGANIZATION_REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+    org_ok, reason = AuthorizationService.check_organization_access(request.user, organization, is_agent=False)
+    if not org_ok:
+        return Response({'error_code': reason}, status=status.HTTP_403_FORBIDDEN)
+    assignments = AuthorizationService.get_active_assignments(request.user, organization, is_agent=False)
+    roles = sorted(set(assignments.values_list('role__code', flat=True)))
+    permissions = sorted(AuthorizationService.get_effective_permissions(assignments))
+    return Response({
+        'user': {
+            'id': str(request.user.id),
+            'email': getattr(request.user, 'email', ''),
+            'username': getattr(request.user, 'username', ''),
+        },
+        'organization': {
+            'id': str(organization.id),
+            'name': organization.name,
+            'slug': organization.slug,
+        },
+        'roles': roles,
+        'permissions': permissions,
+    })
+
+
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
 def organizations(request):
@@ -61,12 +93,25 @@ def organizations(request):
         return Response({'results': OrganizationSerializer(owned, many=True).data})
     serializer = OrganizationSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    organization = serializer.save()
-    OrganizationMembership.objects.create(
-        organization=organization,
-        user=request.user,
-        role=OrganizationMembership.Role.ORGANIZATION_ADMIN,
-    )
+    with transaction.atomic():
+        organization = serializer.save()
+        OrganizationMembership.objects.create(
+            organization=organization,
+            user=request.user,
+            role=OrganizationMembership.Role.ORGANIZATION_ADMIN,
+        )
+        owner_role = (
+            Role.objects.filter(organization__isnull=True, code='ORGANIZATION_OWNER').first()
+            or Role.objects.filter(organization__isnull=True, code='ORGANIZATION_ADMIN').first()
+        )
+        if owner_role is not None:
+            RoleAssignment.objects.create(
+                user=request.user,
+                organization=organization,
+                role=owner_role,
+                assigned_by=request.user,
+                status=RoleAssignment.Status.ACTIVE,
+            )
     append_audit(request, organization, 'ORGANIZATION_CREATED', str(organization.id), 'SUCCESS')
     return Response(OrganizationSerializer(organization).data, status=status.HTTP_201_CREATED)
 
@@ -78,7 +123,10 @@ def memberships(request, organization_id):
     if not organization or str(organization.id) != str(organization_id):
         return Response({'error_code': 'ORGANIZATION_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
     if request.method == 'POST':
-        if require_role(request, (OrganizationMembership.Role.ORGANIZATION_ADMIN,)) is None:
+        if not AuthorizationService.has_permission(request.user, organization, 'users.create'):
+            return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
+    else:
+        if not AuthorizationService.has_permission(request.user, organization, 'users.view'):
             return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
     rows = OrganizationMembership.objects.filter(organization=organization)
     if request.method == 'GET':
@@ -96,12 +144,23 @@ def membership_detail(request, organization_id, membership_id):
     organization = get_organization(request)
     if not organization or str(organization.id) != str(organization_id):
         return Response({'error_code': 'ORGANIZATION_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
-    if require_role(request, (OrganizationMembership.Role.ORGANIZATION_ADMIN,)) is None:
-        return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
+    if request.method == 'DELETE':
+        if not AuthorizationService.has_permission(request.user, organization, 'users.delete'):
+            return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
+    else:
+        if not AuthorizationService.has_permission(request.user, organization, 'users.update'):
+            return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
     try:
         membership = OrganizationMembership.objects.get(id=membership_id, organization=organization)
     except OrganizationMembership.DoesNotExist:
         return Response({'error_code': 'MEMBERSHIP_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
+    if membership.user_id == request.user.id and (
+        request.method == 'DELETE' or 'role' in request.data or 'is_active' in request.data
+    ):
+        return Response(
+            {'error_code': 'SELF_PRIVILEGE_ESCALATION_DENIED', 'detail': 'Users cannot modify their own role or membership status.'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
     if request.method == 'DELETE':
         membership.is_active = False
         membership.save(update_fields=['is_active'])
@@ -123,7 +182,7 @@ def invitations(request):
     rows = OrganizationInvitation.objects.filter(organization=organization)
     if request.method == 'GET':
         return Response({'results': InvitationSerializer(rows, many=True).data})
-    if require_role(request, (OrganizationMembership.Role.ORGANIZATION_ADMIN,)) is None:
+    if not AuthorizationService.has_permission(request.user, organization, 'users.create'):
         return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
     serializer = InvitationSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -186,7 +245,7 @@ def accept_invitation(request):
 @permission_classes([IsAuthenticated])
 def revoke_invitation(request, invitation_id):
     organization = get_organization(request)
-    if require_role(request, (OrganizationMembership.Role.ORGANIZATION_ADMIN,)) is None:
+    if not AuthorizationService.has_permission(request.user, organization, 'users.create'):
         return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
     try:
         invitation = OrganizationInvitation.objects.get(id=invitation_id, organization=organization)
@@ -207,7 +266,7 @@ def policies(request):
     rows = PrivacyPolicy.objects.filter(organization=organization)
     if request.method == 'GET':
         return Response({'results': PolicySerializer(rows, many=True).data})
-    if require_role(request, EDIT_ROLES) is None:
+    if not AuthorizationService.has_permission(request.user, organization, 'privacy.policies.manage'):
         return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
     serializer = PolicySerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -228,7 +287,7 @@ def policy_detail(request, policy_id):
         policy = PrivacyPolicy.objects.get(id=policy_id, organization=organization)
     except PrivacyPolicy.DoesNotExist:
         return Response({'error_code': 'POLICY_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
-    if require_role(request, EDIT_ROLES) is None:
+    if not AuthorizationService.has_permission(request.user, organization, 'privacy.policies.manage'):
         return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
     if request.method == 'PATCH':
         serializer = PolicySerializer(policy, data=request.data, partial=True)
@@ -253,7 +312,7 @@ def evaluate_policy(request, policy_id):
         policy = PrivacyPolicy.objects.get(id=policy_id, organization=organization, active=True)
     except PrivacyPolicy.DoesNotExist:
         return Response({'error_code': 'POLICY_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
-    if require_role(request, EDIT_ROLES) is None:
+    if not AuthorizationService.has_permission(request.user, organization, 'privacy.policies.manage'):
         return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
     try:
         snapshot = validate_policy_snapshot(request.data)
@@ -284,7 +343,7 @@ def simulate_policy(request, policy_id):
         policy = PrivacyPolicy.objects.get(id=policy_id, organization=organization, active=True)
     except PrivacyPolicy.DoesNotExist:
         return Response({'error_code': 'POLICY_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
-    if require_role(request, EDIT_ROLES) is None:
+    if not AuthorizationService.has_permission(request.user, organization, 'privacy.policies.manage'):
         return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
     try:
         snapshot = validate_policy_snapshot(request.data)
@@ -308,7 +367,7 @@ def incidents(request):
     rows = PrivacyIncident.objects.filter(organization=organization)
     if request.method == 'GET':
         return Response({'results': IncidentSerializer(rows, many=True).data})
-    if require_role(request, INCIDENT_EDIT_ROLES) is None:
+    if not AuthorizationService.has_permission(request.user, organization, 'incidents.manage'):
         return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
     serializer = IncidentSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -330,7 +389,7 @@ def incident_detail(request, incident_id):
         return Response({'error_code': 'INCIDENT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
     if request.method == 'GET':
         return Response(IncidentSerializer(incident).data)
-    if require_role(request, INCIDENT_EDIT_ROLES) is None:
+    if not AuthorizationService.has_permission(request.user, organization, 'incidents.manage'):
         return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
     serializer = IncidentSerializer(incident, data=request.data, partial=True)
     serializer.is_valid(raise_exception=True)
@@ -349,7 +408,7 @@ def incident_notes(request, incident_id):
         return Response({'error_code': 'INCIDENT_NOT_FOUND'}, status=status.HTTP_404_NOT_FOUND)
     if request.method == 'GET':
         return Response({'results': IncidentNoteSerializer(incident.notes.all(), many=True).data})
-    if require_role(request, INCIDENT_EDIT_ROLES) is None:
+    if not AuthorizationService.has_permission(request.user, organization, 'incidents.manage'):
         return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
     serializer = IncidentNoteSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -401,8 +460,8 @@ def verify_audit(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def document_review_queue(request):
-    organization = require_role(request, DOCUMENT_REVIEWER_ROLES)
-    if not organization:
+    organization = get_organization(request)
+    if not organization or not AuthorizationService.has_permission(request.user, organization, 'document.review'):
         return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
     reviews = DocumentReview.objects.filter(
         organization=organization,
@@ -420,8 +479,8 @@ def document_review_queue(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def decide_document_review_view(request, review_id):
-    organization = require_role(request, DOCUMENT_REVIEWER_ROLES)
-    if not organization:
+    organization = get_organization(request)
+    if not organization or not AuthorizationService.has_permission(request.user, organization, 'document.review'):
         return Response({'error_code': 'PERMISSION_DENIED'}, status=status.HTTP_403_FORBIDDEN)
     if not isinstance(request.data, dict):
         return Response({'error_code': 'REVIEW_DECISION_INVALID'}, status=status.HTTP_400_BAD_REQUEST)

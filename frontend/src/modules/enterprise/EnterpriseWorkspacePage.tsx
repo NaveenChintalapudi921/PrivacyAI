@@ -21,6 +21,8 @@ import { PageContainer, PageHeader } from '@components/layout/PageLayout';
 import { LoadingSpinner } from '@components/shared/LoadingSpinner';
 import { ErrorState } from '@components/shared/ErrorState';
 import { EmptyState } from '@components/shared/EmptyState';
+import { MemberManagementView } from './MemberManagementView';
+import { GovernanceCommandCenterView } from './GovernanceCommandCenterView';
 import { MetricCard } from '@components/shared/MetricCard';
 import { StatusBadge } from '@components/shared/StatusBadge';
 import { DataTable } from '@components/shared/DataTable';
@@ -160,8 +162,8 @@ export function EnterpriseWorkspacePage() {
         enterpriseApi.audit(),
         enterpriseApi.verifyAudit(),
         enterpriseApi.compliance(),
-        enterpriseApi.memberships(organizationId),
-        enterpriseApi.invitations(),
+        enterpriseApi.memberships(organizationId).catch(() => null),
+        enterpriseApi.invitations().catch(() => null),
         authAPI.getCurrentUser(),
       ]);
       setAnalytics(analyticsResponse.data);
@@ -171,11 +173,11 @@ export function EnterpriseWorkspacePage() {
       setAuditVerified(verifyResponse.data.verified);
       setAuditTamperedIds(verifyResponse.data.tampered_record_ids);
       setCompliance(complianceResponse.data);
-      setMemberships(membershipsResponse.data.results);
-      setInvitations(invitationsResponse.data.results);
+      setMemberships(membershipsResponse?.data.results ?? []);
+      setInvitations(invitationsResponse?.data.results ?? []);
       setCurrentUserId(userResponse.data.id);
       setActiveOrganizationId(organizationId);
-      const membership = membershipsResponse.data.results.find(
+      const membership = membershipsResponse?.data.results.find(
         (item) => String(item.user) === String(userResponse.data.id) && item.is_active,
       );
       if (membership && REVIEWER_ROLES.includes(membership.role)) {
@@ -585,6 +587,62 @@ export function EnterpriseWorkspacePage() {
   );
 
   if (loading) return <PageContainer><PageHeader title="Enterprise Privacy Management" subtitle="Loading your organization workspace." /><div className="page-content"><LoadingSpinner text="Loading enterprise workspace..." /></div></PageContainer>;
+
+  if (tab === 'Dashboard' && activeOrganizationId && !loading) {
+    const activeOrg = organizations.find((o) => o.id === activeOrganizationId);
+    return (
+      <PageContainer>
+        <GovernanceCommandCenterView
+          organizationName={activeOrg?.name || ''}
+          analytics={analytics}
+          policies={policies}
+          incidents={incidents}
+          audit={audit}
+          auditVerified={auditVerified}
+          auditTamperedIds={auditTamperedIds}
+          compliance={compliance}
+          memberships={memberships}
+          pendingReviewsCount={0}
+          onRefresh={() => void loadEnterpriseData(activeOrganizationId)}
+          onExportCsv={() => void exportAnalytics()}
+        />
+      </PageContainer>
+    );
+  }
+
+  if (tab === 'Members' && activeOrganizationId && !loading) {
+    const activeOrg = organizations.find((o) => o.id === activeOrganizationId);
+    return (
+      <PageContainer>
+        <MemberManagementView
+          organizationName={activeOrg?.name || ''}
+          memberships={memberships}
+          invitations={invitations}
+          currentUserId={currentUserId}
+          canManageOrganization={canManageOrganization}
+          saving={saving}
+          onRefresh={() => void loadEnterpriseData(activeOrganizationId)}
+          onChangeRole={changeMembershipRole}
+          onRemoveMember={(m) => setMembershipToRemove(m)}
+          onCreateInvitation={async (email, role) => {
+            setSaving(true);
+            setError('');
+            try {
+              const res = await enterpriseApi.createInvitation(email, role);
+              setInvitations((prev) => [res.data.invitation, ...prev]);
+              return res.data.accept_token || null;
+            } catch {
+              setError('Could not create invitation.');
+              return null;
+            } finally {
+              setSaving(false);
+            }
+          }}
+          onRevokeInvitation={revokeInvitation}
+        />
+      </PageContainer>
+    );
+  }
 
   return (
     <PageContainer>
@@ -1127,15 +1185,37 @@ export function EnterpriseWorkspacePage() {
                 )}
                 {!canManageOrganization && <p className="text-sm text-slate-400">Only organization admins can create or revoke invitations and change member roles.</p>}
 
-                <section className="rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 p-4">
-                  <h2 className="mb-3 font-semibold text-slate-100">Members</h2>
-                  <p className="mb-4 text-xs text-slate-400">The membership API returns user IDs and roles, not names or email addresses.</p>
+                <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-medium text-slate-500">Total Members</p><p className="mt-1 text-2xl font-semibold text-slate-900">{memberships.length}</p></div>
+                  <div className="rounded-xl border border-emerald-200 bg-white p-4 shadow-sm"><p className="text-xs font-medium text-emerald-700">Active Members</p><p className="mt-1 text-2xl font-semibold text-emerald-700">{memberships.filter((m) => m.is_active).length}</p></div>
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-medium text-slate-500">Administrators</p><p className="mt-1 text-2xl font-semibold text-slate-900">{memberships.filter((m) => m.is_active && m.role === 'ORGANIZATION_ADMIN').length}</p></div>
+                  <div className="rounded-xl border border-amber-200 bg-white p-4 shadow-sm"><p className="text-xs font-medium text-amber-700">Pending Invitations</p><p className="mt-1 text-2xl font-semibold text-amber-700">{invitations.filter((i) => i.status === 'PENDING').length}</p></div>
+                </section>
+
+                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h2 className="mb-3 font-semibold text-slate-900">Member Directory</h2>
                   <DataTable label="Organization members" rows={memberships} rowKey={(membership) => membership.id} emptyTitle="No active members were returned."
                     columns={[
-                      { key: 'user', title: 'Member', render: (membership) => <span className="break-all font-medium">{String(membership.user) === String(currentUserId) ? 'You' : `User ${membership.user}`}</span> },
-                      { key: 'role', title: 'Role', render: (membership) => canManageOrganization && membership.is_active ? <select aria-label={`Role for user ${membership.user}`} disabled={saving || String(membership.user) === String(currentUserId)} value={membership.role} onChange={(event) => void changeMembershipRole(membership, event.target.value as OrganizationRole)} className="rounded-lg px-2 py-1 text-xs">{ROLES.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}</select> : ROLE_LABELS[membership.role] },
+                      {
+                        key: 'user',
+                        title: 'Member',
+                        render: (membership) => {
+                          const display = membership.user_name || (String(membership.user) === String(currentUserId) ? 'You' : `User ${membership.user}`);
+                          const initials = display.slice(0, 2).toUpperCase();
+                          return (
+                            <div className="flex items-center gap-2.5">
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-semibold text-emerald-700">{initials}</span>
+                              <span className="font-medium text-slate-900">{display}{String(membership.user) === String(currentUserId) ? ' (You)' : ''}</span>
+                            </div>
+                          );
+                        },
+                      },
+                      { key: 'email', title: 'Email', render: (membership) => <span className="text-slate-600">{membership.user_email || '—'}</span> },
+                      { key: 'role', title: 'Organization Role', render: (membership) => canManageOrganization && membership.is_active ? <select aria-label={`Role for user ${membership.user}`} disabled={saving || String(membership.user) === String(currentUserId)} value={membership.role} onChange={(event) => void changeMembershipRole(membership, event.target.value as OrganizationRole)} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">{ROLES.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}</select> : ROLE_LABELS[membership.role] },
+                      { key: 'department', title: 'Department', render: (membership) => <span className="text-slate-600">{membership.department ? membership.department.toUpperCase() : '—'}</span> },
+                      { key: 'joined', title: 'Joined Date', render: (membership) => <span className="text-slate-500">{membership.created_at ? new Date(membership.created_at).toLocaleDateString() : '—'}</span> },
                       { key: 'state', title: 'Status', render: (membership) => <StatusBadge status={membership.is_active ? 'success' : 'info'} label={membership.is_active ? 'Active' : 'Inactive'} /> },
-                      ...(canManageOrganization ? [{ key: 'actions', title: 'Actions', render: (membership: Membership) => membership.is_active && String(membership.user) !== String(currentUserId) ? <button type="button" disabled={saving} onClick={() => setMembershipToRemove(membership)} className="rounded-lg border border-rose-500/30 px-3 py-2 text-xs text-rose-300">Remove</button> : <span className="text-xs text-slate-500">No available actions</span> }] : []),
+                      ...(canManageOrganization ? [{ key: 'actions', title: 'Actions', render: (membership: Membership) => membership.is_active && String(membership.user) !== String(currentUserId) ? <button type="button" disabled={saving} onClick={() => setMembershipToRemove(membership)} className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100">Remove</button> : <span className="text-xs text-slate-400">No available actions</span> }] : []),
                     ]} />
                 </section>
 

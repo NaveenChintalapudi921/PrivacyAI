@@ -10,7 +10,7 @@ import { ErrorState } from '@components/shared/ErrorState';
 import { LoadingSpinner } from '@components/shared/LoadingSpinner';
 import { ConfirmDialog } from '@components/shared/ConfirmDialog';
 import { Button } from '@components/ui/button';
-import { useCurrentUser } from '@hooks/useAuth';
+import { useCurrentUser, useEffectivePermissions } from '@hooks/useAuth';
 import { agentApi } from '@services/api/agentApi';
 import { enterpriseApi } from '@services/api/enterpriseApi';
 import { aiApi } from '@services/api/aiApi';
@@ -99,10 +99,8 @@ export function AgentWorkspacePage() {
     }
   }, [organizations.data, organizationId]);
 
-  const memberships = useQuery({
-    queryKey: ['agentMemberships', organizationId], queryFn: () => enterpriseApi.memberships(organizationId), enabled: !!organizationId, staleTime: 0,
-  });
-  const role = memberships.data?.data.results.find((member) => String(member.user) === String(user.data?.data.id) && member.is_active)?.role;
+  const effectivePerms = useEffectivePermissions(!!organizationId && !!user.data?.data.id);
+  const role = effectivePerms.data?.roles?.[0];
   const administrator = role === 'ORGANIZATION_ADMIN';
   const reviewer = administrator || role === 'PRIVACY_OFFICER';
   const overview = useQuery({ queryKey: ['agentOverview', organizationId], queryFn: agentApi.overview, enabled: !!organizationId, refetchInterval: 10000 });
@@ -140,9 +138,9 @@ export function AgentWorkspacePage() {
   if (organizations.isError) return <PageContainer><ErrorState message="Organizations could not be loaded." retry={() => void organizations.refetch()} /></PageContainer>;
   if (!organizations.data?.data.results.length) return <PageContainer><PageHeader title="Welcome to your AI Agent Security Center" subtitle="Manage AI agents, control what they can access, and ensure every AI request passes through your privacy gateway." /><div className="page-content space-y-4"><EmptyState title="An organization is required" description="Create an organization or accept an invitation before registering scoped agents." /><Link className="text-emerald-300" to="/enterprise?tab=Members">Create or join an organization</Link><p className="text-sm text-slate-400">Next: upload a document, register an agent, configure a policy, run a secure task and review its gateway decision.</p></div></PageContainer>;
 
-  const queryFailure = [memberships, overview, agents, executions, policies, documents, approvals, audit].find((query) => query.isError);
+  const queryFailure = [effectivePerms, overview, agents, executions, policies, documents, approvals, audit].find((query) => query.isError);
   const headings: Record<string, [string, string]> = {
-    'Command Center': ['Welcome to your AI Agent Security Center', 'Manage AI agents, control what they can access, and ensure every AI request passes through your privacy gateway.'],
+    'Command Center': ['AI Agent Security Center', 'Govern AI agents, enforce least-privilege access and monitor every secure execution.'],
     Registry: ['Agent Registry', 'Register identities and give each agent only the permissions it needs.'],
     Gateway: ['Secure AI Agent Gateway', 'Run AI tasks safely. PrivacyShield checks every request, protects sensitive information and verifies the result before releasing it.'],
     Workflows: ['Secure task activity', 'Follow the actual gateway decision and its security evidence.'],
@@ -153,10 +151,19 @@ export function AgentWorkspacePage() {
   return <PageContainer>
     <PageHeader title={headings[tab][0]} subtitle={headings[tab][1]} />
     <div className="page-content space-y-5">
-      <div className="surface flex flex-wrap items-end justify-between gap-4 p-4">
-        <label className="min-w-0 text-sm">Active organization<select aria-label="Agent organization" disabled={busy} value={organizationId} onChange={(e) => changeOrganization(e.target.value)}>{organizations.data?.data.results.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}</select></label>
-        <p className="text-xs text-slate-400">Role: {role || 'Loading…'} · LOCAL_ONLY · External forwarding: BLOCKED_BY_POLICY</p>
-        <Button disabled={busy} onClick={() => void refresh()}>Refresh workspace</Button>
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <label className="min-w-0 text-xs font-medium text-slate-600">
+          Active organization
+          <select aria-label="Agent organization" disabled={busy} value={organizationId} onChange={(e) => changeOrganization(e.target.value)} className="ml-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800">
+            {organizations.data?.data.results.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
+          </select>
+        </label>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-medium text-slate-700">Role: {role || 'Loading…'}</span>
+          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700">LOCAL_ONLY</span>
+          <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-medium text-amber-700">External forwarding: BLOCKED_BY_POLICY</span>
+        </div>
+        <Button disabled={busy} onClick={() => void refresh()} className="border border-slate-200 bg-white text-slate-700 hover:bg-slate-50">Refresh workspace</Button>
       </div>
       {error && <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">{error}</div>}
       {success && <div role="status" className="rounded-lg border border-emerald-500/30 p-4 text-sm text-emerald-200">{success}</div>}
@@ -169,26 +176,34 @@ export function AgentWorkspacePage() {
         <Button onClick={() => { setCredential(newCredential); setNewCredential(''); setRevealCredential(false); }}>Use for this session and dismiss</Button>
         <Button className="border border-slate-600 bg-transparent" onClick={() => { setNewCredential(''); setRevealCredential(false); }}>Dismiss without using</Button>
       </div>}
-      <nav aria-label="Agent workspace sections" className="flex max-w-full gap-2 overflow-x-auto border-b border-slate-700 pb-3">{tabs.map((name) => <Link key={name} to={`/agents?tab=${encodeURIComponent(name)}`} aria-current={tab === name || (tab === 'Workflows' && name === 'Gateway') ? 'page' : undefined} className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm ${tab === name || (tab === 'Workflows' && name === 'Gateway') ? 'bg-emerald-500/15 text-emerald-200' : 'text-slate-400 hover:bg-slate-800'}`}>{tabLabels[name]}</Link>)}</nav>
+      <nav aria-label="Agent workspace sections" className="flex max-w-full gap-1.5 overflow-x-auto border-b border-slate-200 pb-3">{tabs.map((name) => <Link key={name} to={`/agents?tab=${encodeURIComponent(name)}`} aria-current={tab === name || (tab === 'Workflows' && name === 'Gateway') ? 'page' : undefined} className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${tab === name || (tab === 'Workflows' && name === 'Gateway') ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>{tabLabels[name]}</Link>)}</nav>
       {tab === 'Command Center' && <>
         <div className="flex flex-wrap gap-3">
           <Link className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500" to="/agents?tab=Registry#register-agent">Register New Agent</Link>
           <Link className="rounded-lg border border-emerald-500/40 px-4 py-2 text-sm text-emerald-200 hover:bg-emerald-500/10" to="/agents?tab=Gateway">Run a Secure Agent Task</Link>
         </div>
-        <section className="surface space-y-3 p-5" aria-label="Getting started">
-          <h2 className="font-semibold">Get started securely</h2>
-          <p className="text-sm text-slate-400">Each step helps ensure an agent can use only approved data.</p>
-          <ol className="grid gap-2 text-sm sm:grid-cols-2 xl:grid-cols-3">
+        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" aria-label="Getting started">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-900">Setup Progress</h2>
+            <span className="text-xs text-slate-500">Completion reflects actual organization records</span>
+          </div>
+          <ol className="grid gap-2 text-xs sm:grid-cols-3 xl:grid-cols-6">
             {[
-              ['Create or join an organization', '/enterprise?tab=Members', true],
-              ['Upload a document', '/ai-processing', documents.data ? documents.data.data.results.length > 0 : null],
-              ['Register your first AI agent', '/agents?tab=Registry', agents.data ? agents.data.data.results.length > 0 : null],
-              ['Configure an agent policy', '/agents?tab=Policies', policies.data ? policies.data.data.results.length > 0 : null],
-              ['Execute a secure AI task', '/agents?tab=Gateway', executions.data ? rows.length > 0 : null],
-              ['Review the gateway decision', '/agents?tab=Workflows', null],
-            ].map(([label, url, done]) => <li key={String(label)} className="rounded-lg border border-slate-700 p-3"><span className="mr-2 text-xs text-slate-400">{done === true ? 'Completed' : done === false ? 'Not started' : 'Check'}</span><Link className="text-emerald-200 hover:underline" to={String(url)}>{label}</Link></li>)}
+              ['Organization', '/enterprise?tab=Members', true],
+              ['Upload document', '/ai-processing', documents.data ? documents.data.data.results.length > 0 : null],
+              ['Register agent', '/agents?tab=Registry', agents.data ? agents.data.data.results.length > 0 : null],
+              ['Configure policy', '/agents?tab=Policies', policies.data ? policies.data.data.results.length > 0 : null],
+              ['Execute task', '/agents?tab=Gateway', executions.data ? rows.length > 0 : null],
+              ['Review gateway', '/agents?tab=Workflows', null],
+            ].map(([label, url, done]) => (
+              <li key={String(label)} className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <Link className="font-medium text-slate-800 hover:text-emerald-700" to={String(url)}>{label}</Link>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${done === true ? 'bg-emerald-100 text-emerald-700' : done === false ? 'bg-slate-200 text-slate-600' : 'bg-amber-100 text-amber-700'}`}>
+                  {done === true ? 'Done' : done === false ? 'Pending' : 'Check'}
+                </span>
+              </li>
+            ))}
           </ol>
-          <p className="text-xs text-slate-400">Completion reflects available records, not whether a decision has been personally reviewed.</p>
         </section>
       </>}
       {(tab === 'Command Center' || tab === 'Gateway') && <>

@@ -1,5 +1,6 @@
 import uuid
 
+from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
 from django.utils.crypto import salted_hmac
@@ -64,7 +65,7 @@ def provision_defaults(organization, user):
     try:
         with gateway_lock, transaction.atomic():
             Organization.objects.select_for_update().get(pk=organization.pk)
-            if not type(user).objects.select_for_update().filter(pk=user.pk, is_active=True).exists() or not OrganizationMembership.objects.select_for_update().filter(
+            if not get_user_model().objects.select_for_update().filter(pk=user.pk, is_active=True).exists() or not OrganizationMembership.objects.select_for_update().filter(
                 organization=organization, user=user, is_active=True, role__in=DEFAULT_USER_ROLES,
             ).exists():
                 raise GatewayError('ORGANIZATION_ACCESS_DENIED')

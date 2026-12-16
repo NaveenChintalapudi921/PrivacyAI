@@ -16,10 +16,17 @@ class OrganizationSerializer(serializers.ModelSerializer):
 
 
 class MembershipSerializer(serializers.ModelSerializer):
+    user_email = serializers.EmailField(source='user.email', read_only=True)
+    user_name = serializers.SerializerMethodField()
+
     class Meta:
         model = OrganizationMembership
-        fields = ['id', 'organization', 'user', 'role', 'is_active', 'created_at']
-        read_only_fields = ['id', 'organization', 'created_at']
+        fields = ['id', 'organization', 'user', 'user_email', 'user_name', 'role', 'department', 'is_active', 'created_at']
+        read_only_fields = ['id', 'organization', 'user_email', 'user_name', 'created_at']
+
+    def get_user_name(self, obj):
+        full = f'{obj.user.first_name} {obj.user.last_name}'.strip()
+        return full or obj.user.username or obj.user.email
 
 
 class PolicySerializer(serializers.ModelSerializer):

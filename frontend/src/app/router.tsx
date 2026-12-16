@@ -4,6 +4,7 @@ import { RegisterPage } from '@modules/authentication/RegisterPage';
 import { DashboardPage } from '@modules/dashboard/DashboardPage';
 import { SystemStatusPage } from '@modules/system-status/SystemStatusPage';
 import { AIProcessingPage } from '@modules/ai/AIProcessingPage';
+import { ProviderManagementPage } from '@modules/ai/ProviderManagementPage';
 import { EnterpriseWorkspacePage } from '@modules/enterprise/EnterpriseWorkspacePage';
 import { ProtectedRoute } from '@components/shared/ProtectedRoute';
 import { AppLayout } from './App';
@@ -66,6 +67,16 @@ export const routes = [
       <ProtectedRoute>
         <AppLayout>
           <AIProcessingPage />
+        </AppLayout>
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: '/ai-providers',
+    element: (
+      <ProtectedRoute>
+        <AppLayout>
+          <ProviderManagementPage />
         </AppLayout>
       </ProtectedRoute>
     ),

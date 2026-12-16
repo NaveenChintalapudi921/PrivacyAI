@@ -1,19 +1,17 @@
 import { useEffect, useRef } from 'react';
 import {
-  Activity, Bell, ChevronLeft, ChevronRight, ClipboardCheck, FileCheck2, FileText, LayoutDashboard, Menu,
+  Activity, Bell, BrainCircuit, ChevronLeft, ChevronRight, ClipboardCheck, FileCheck2, FileText, LayoutDashboard, Menu,
   Moon, ScrollText, Shield, Sun, Users, X, type LucideIcon,
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { useCurrentUser } from '@hooks/useAuth';
+import { useCurrentUser, useEffectivePermissions } from '@hooks/useAuth';
 import { useTheme } from '@hooks/useTheme';
-import { enterpriseApi } from '@services/api/enterpriseApi';
 import { useActiveOrganization } from '@services/organization';
 import type { OrganizationRole } from '../../types/enterprise';
 import { UserProfileMenu } from './UserProfileMenu';
 import { OrganizationSelector } from '@components/shared/OrganizationSelector';
 
-type NavigationItem = { label: string; path: string; icon: LucideIcon; roles?: OrganizationRole[] };
+type NavigationItem = { label: string; path: string; icon: LucideIcon; roles?: OrganizationRole[]; permission?: string };
 const reviewers: OrganizationRole[] = ['ORGANIZATION_ADMIN', 'PRIVACY_OFFICER'];
 const securityRoles: OrganizationRole[] = [...reviewers, 'SECURITY_ANALYST', 'READ_ONLY_AUDITOR'];
 const navigationItems: Array<{ section: string; items: NavigationItem[] }> = [
@@ -35,6 +33,9 @@ const navigationItems: Array<{ section: string; items: NavigationItem[] }> = [
     { label: 'Policy Management', path: '/enterprise?tab=Policies', icon: Shield, roles: securityRoles },
     { label: 'Agent Administration', path: '/agents?tab=Command%20Center', icon: Shield, roles: ['ORGANIZATION_ADMIN'] },
   ] },
+  { section: 'AI Management', items: [
+    { label: 'AI Provider Management', path: '/ai-providers', icon: BrainCircuit, roles: ['ORGANIZATION_ADMIN', 'PRIVACY_OFFICER'] },
+  ] },
 ];
 
 interface AppSidebarProps {
@@ -48,15 +49,9 @@ export function AppSidebar({ open = true, onOpenChange, collapsed = false, onCol
   const location = useLocation();
   const organizationId = useActiveOrganization();
   const user = useCurrentUser();
-  const memberships = useQuery({
-    queryKey: ['agentMemberships', organizationId],
-    queryFn: () => enterpriseApi.memberships(organizationId),
-    enabled: !!organizationId && !!user.data?.data.id,
-    staleTime: 30_000,
-  });
-  const role = !memberships.isError && memberships.data?.data.results.find((member) =>
-    String(member.user) === String(user.data?.data.id) && member.is_active,
-  )?.role;
+  const effectivePerms = useEffectivePermissions(!!organizationId && !!user.data?.data.id);
+  const effectivePermissions = effectivePerms.data?.permissions ?? [];
+  const role = effectivePerms.data?.roles?.[0] as OrganizationRole | undefined;
   const sidebar = useRef<HTMLElement>(null);
   const activeTab = new URLSearchParams(location.search).get('tab') || (location.pathname === '/agents' ? 'Command Center' : 'Dashboard');
 
@@ -112,7 +107,12 @@ export function AppSidebar({ open = true, onOpenChange, collapsed = false, onCol
         </div>
         <nav id="primary-navigation" className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
           {navigationItems.map((group) => {
-            const items = group.items.filter((item) => !item.roles || (!!role && item.roles.includes(role)));
+            const items = group.items.filter((item) => {
+              if (item.permission && effectivePermissions.length > 0) {
+                return effectivePermissions.includes(item.permission);
+              }
+              return !item.roles || (!!role && item.roles.includes(role));
+            });
             if (!items.length) return null;
             return (
             <div key={group.section}>
@@ -133,7 +133,7 @@ export function AppSidebar({ open = true, onOpenChange, collapsed = false, onCol
               </ul>
             </div>
           ); })}
-          {memberships.isError && !collapsed && <p role="status" className="px-3 text-xs text-amber-600 dark:text-amber-300">Security navigation unavailable. <button className="underline" onClick={() => void memberships.refetch()}>Retry</button></p>}
+          {effectivePerms.isError && !collapsed && <p role="status" className="px-3 text-xs text-amber-600 dark:text-amber-300">Security navigation unavailable. <button className="underline" onClick={() => void effectivePerms.refetch()}>Retry</button></p>}
         </nav>
         <div className="border-t border-slate-200/80 px-5 py-4 text-xs leading-relaxed text-slate-500 dark:border-slate-800/80">
           {!collapsed ? <>Document protection.<br />Policy-controlled release.</> : <span className="block text-center">PS</span>}

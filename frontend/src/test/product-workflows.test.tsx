@@ -11,7 +11,10 @@ import { enterpriseApi } from '@services/api/enterpriseApi';
 import { agentApi } from '@services/api/agentApi';
 import type { ReactNode } from 'react';
 
-vi.mock('@hooks/useAuth', () => ({ useCurrentUser: () => ({ data: { data: { id: 1 } } }) }));
+vi.mock('@hooks/useAuth', () => ({
+  useCurrentUser: () => ({ data: { data: { id: 1 } } }),
+  useEffectivePermissions: () => ({ data: { roles: ['ORGANIZATION_ADMIN'], permissions: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
+}));
 vi.mock('@services/api/aiApi', () => ({ aiApi: { listOrganizationDocuments: vi.fn(), startJob: vi.fn(), download: vi.fn(), demoDocuments: vi.fn(), createDemoDocuments: vi.fn() } }));
 vi.mock('@services/api/enterpriseApi', () => ({ enterpriseApi: { memberships: vi.fn(), reviews: vi.fn(), decideReview: vi.fn(), audit: vi.fn() } }));
 vi.mock('@services/api/agentApi', () => ({ agentApi: { approvals: vi.fn(), approval: vi.fn(), decide: vi.fn() } }));

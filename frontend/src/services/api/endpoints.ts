@@ -8,6 +8,15 @@ import type {
 } from '../../types/index';
 
 export const authAPI = {
+  login: (data: { email: string; password: string }) =>
+    apiClient.post<{ user: User }>('/auth/login/', data),
+
+  register: (data: Record<string, unknown>) =>
+    apiClient.post<{ user: User }>('/auth/register/', data),
+
+  logout: () =>
+    apiClient.post('/auth/logout/'),
+
   getCurrentUser: () =>
     apiClient.get<User>('/auth/me/'),
 

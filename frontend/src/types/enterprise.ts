@@ -17,6 +17,9 @@ export type Membership = {
   id: string;
   organization: string;
   user: string | number;
+  user_email?: string;
+  user_name?: string;
+  department?: string;
   role: OrganizationRole;
   is_active: boolean;
   created_at: string;

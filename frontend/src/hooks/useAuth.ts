@@ -1,14 +1,34 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { authAPI } from '@services/api/endpoints';
-import { clearAuthState } from '@services/api/axios';
-import { getSupabaseClient } from '@services/supabase';
+import { apiClient, clearAuthState } from '@services/api/axios';
+
+export interface EffectivePermissionsResponse {
+  user: { id: string; email: string; username: string };
+  organization: { id: string; name: string; slug: string };
+  roles: string[];
+  permissions: string[];
+}
+
+export const useEffectivePermissions = (enabled = true) =>
+  useQuery({
+    queryKey: ['effectivePermissions'],
+    queryFn: async (): Promise<EffectivePermissionsResponse | null> => {
+      try {
+        const res = await apiClient.get<EffectivePermissionsResponse>('/enterprise/permissions/me/');
+        return res.data;
+      } catch {
+        return null;
+      }
+    },
+    enabled,
+    staleTime: 60 * 1000,
+  });
 
 export const useLogin = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (credentials: { email: string; password: string }) => {
-      const { error } = await getSupabaseClient().auth.signInWithPassword(credentials);
-      if (error) throw error;
+      return authAPI.login(credentials);
     },
     onSuccess: () => {
       clearAuthState();
@@ -21,18 +41,16 @@ export const useRegister = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (registration: {
-      username: string;
+      username?: string;
+      first_name?: string;
+      last_name?: string;
       email: string;
       password: string;
-      password_confirmation: string;
+      password_confirmation?: string;
+      confirm_password?: string;
     }) => {
-      const { data, error } = await getSupabaseClient().auth.signUp({
-        email: registration.email,
-        password: registration.password,
-        options: { data: { username: registration.username } },
-      });
-      if (error) throw error;
-      return { needsEmailConfirmation: !data.session };
+      await authAPI.register(registration as never);
+      return { needsEmailConfirmation: false };
     },
     onSuccess: () => {
       clearAuthState();
@@ -45,10 +63,11 @@ export const useCurrentUser = (enabled = true) =>
   useQuery({
     queryKey: ['currentUser'],
     queryFn: async () => {
-      const { data, error } = await getSupabaseClient().auth.getSession();
-      if (error) throw error;
-      if (!data.session) return null;
-      return authAPI.getCurrentUser();
+      try {
+        return await authAPI.getCurrentUser();
+      } catch {
+        return null;
+      }
     },
     enabled,
     staleTime: 5 * 60 * 1000,
@@ -64,8 +83,7 @@ export const useLogout = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const { error } = await getSupabaseClient().auth.signOut({ scope: 'local' });
-      if (error) throw error;
+      await authAPI.logout();
     },
     onSuccess: () => {
       clearAuthState();

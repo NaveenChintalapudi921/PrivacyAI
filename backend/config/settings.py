@@ -69,12 +69,25 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 ASGI_APPLICATION = 'config.asgi.application'
 
+_use_app_backend = os.getenv('USE_APP_BACKEND_RUNTIME', 'false').lower() == 'true'
+if _use_app_backend:
+    _runtime_db_user = os.getenv('APP_BACKEND_USER')
+    _runtime_db_password = os.getenv('APP_BACKEND_PASSWORD')
+    if not _runtime_db_user or not _runtime_db_password:
+        raise RuntimeError(
+            'USE_APP_BACKEND_RUNTIME=true requires APP_BACKEND_USER and APP_BACKEND_PASSWORD; '
+            'refusing to fall back to DB_USER.'
+        )
+else:
+    _runtime_db_user = os.getenv('DB_USER')
+    _runtime_db_password = os.getenv('DB_PASSWORD')
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
         'NAME': os.getenv('DB_NAME', 'postgres'),
-        'USER': os.getenv('DB_USER'),
-        'PASSWORD': os.getenv('DB_PASSWORD'),
+        'USER': _runtime_db_user,
+        'PASSWORD': _runtime_db_password,
         'HOST': os.getenv('DB_HOST'),
         'PORT': os.getenv('DB_PORT', '5432'),
         'OPTIONS': {
@@ -144,7 +157,6 @@ CSRF_TRUSTED_ORIGINS = os.getenv(
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'apps.accounts.authentication.SupabaseAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ),
     'DEFAULT_PERMISSION_CLASSES': (

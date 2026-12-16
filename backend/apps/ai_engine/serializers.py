@@ -46,3 +46,52 @@ class AIProcessingJobSerializer(serializers.ModelSerializer):
         except ProtectedDocument.DoesNotExist:
             raise serializers.ValidationError('Document not found.')
         return value
+
+
+class LLMProviderConfigSerializer(serializers.ModelSerializer):
+    api_key = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    has_api_key = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        from .models import LLMProviderConfig
+        model = LLMProviderConfig
+        fields = [
+            'id', 'organization', 'name', 'provider_type', 'base_url', 'model',
+            'api_key', 'has_api_key', 'is_active', 'is_default', 'is_local',
+            'capabilities', 'timeout_seconds', 'max_tokens', 'retry_count',
+            'fallback_provider_id', 'last_health_status', 'last_health_error',
+            'last_health_checked_at', 'created_at', 'updated_at',
+        ]
+        read_only_fields = [
+            'id', 'organization', 'has_api_key', 'last_health_status',
+            'last_health_error', 'last_health_checked_at', 'created_at', 'updated_at',
+        ]
+
+    def create(self, validated_data):
+        raw_key = validated_data.pop('api_key', '')
+        instance = super().create(validated_data)
+        if raw_key:
+            instance.set_api_key(raw_key)
+            instance.save(update_fields=['encrypted_api_key'])
+        return instance
+
+    def update(self, instance, validated_data):
+        raw_key = validated_data.pop('api_key', None)
+        instance = super().update(instance, validated_data)
+        if raw_key is not None:
+            instance.set_api_key(raw_key)
+            instance.save(update_fields=['encrypted_api_key'])
+        return instance
+
+
+class LLMUsageRecordSerializer(serializers.ModelSerializer):
+    class Meta:
+        from .models import LLMUsageRecord
+        model = LLMUsageRecord
+        fields = [
+            'id', 'organization', 'user', 'agent_id', 'provider_config',
+            'provider_type', 'model', 'task_name', 'execution_id', 'status',
+            'input_tokens', 'output_tokens', 'total_tokens', 'latency_ms',
+            'estimated_cost_usd', 'error_category', 'created_at',
+        ]
+        read_only_fields = fields

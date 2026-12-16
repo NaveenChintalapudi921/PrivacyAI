@@ -13,6 +13,11 @@ vi.mock('@hooks/useAuth', () => ({
     isLoading: false,
   }),
   useLogout: () => ({ mutate: vi.fn() }),
+  useEffectivePermissions: () => ({
+    data: { roles: ['ORGANIZATION_ADMIN'], permissions: ['documents.view'] },
+    isLoading: false,
+    isError: false,
+  }),
 }));
 
 function renderLayout(path = '/', children: ReactNode = <div>Page content</div>) {

@@ -23,6 +23,58 @@ def csrf_token_view(request):
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
+def register_view(request):
+    """Register a new user in public.users and establish a Django session."""
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.exceptions import ValidationError as DjangoValidationError
+    from django.db import transaction
+    from .models import CustomUser
+
+    data = request.data or {}
+    email = str(data.get('email') or '').strip().lower()
+    first_name = str(data.get('first_name') or '').strip()
+    last_name = str(data.get('last_name') or '').strip()
+    password = data.get('password') or ''
+    confirm_password = data.get('confirm_password') or data.get('password_confirmation') or ''
+
+    if not email or not password:
+        return Response({'detail': 'Email and password are required.'}, status=status.HTTP_400_BAD_REQUEST)
+    if password != confirm_password:
+        return Response({'detail': 'Passwords do not match.'}, status=status.HTTP_400_BAD_REQUEST)
+    if CustomUser.objects.filter(email__iexact=email).exists():
+        return Response({'detail': 'A user with this email already exists.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        validate_password(password)
+    except DjangoValidationError as exc:
+        return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+
+    username_base = email.split('@')[0] or 'user'
+    username = username_base
+    suffix = 1
+    while CustomUser.objects.filter(username=username).exists():
+        username = f'{username_base}_{suffix}'
+        suffix += 1
+
+    with transaction.atomic():
+        user = CustomUser(
+            username=username,
+            email=email,
+            first_name=first_name,
+            last_name=last_name,
+            is_active=True,
+            is_staff=False,
+            is_superuser=False,
+        )
+        user.set_password(password)
+        user.save()
+
+    login(request, user)
+    return Response({'user': UserSerializer(user).data}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
 @throttle_classes([LoginRateThrottle])
 def login_view(request):
     """Authenticate a user with email/password and establish a Django session."""
