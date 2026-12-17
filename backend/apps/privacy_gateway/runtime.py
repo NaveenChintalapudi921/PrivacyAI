@@ -363,16 +363,24 @@ class OrchestratorAgent:
                     ]
                     router = LLMRouter(route_cfgs)
                     user_prompt = (
-                        f"User request: {execution.purpose or 'Summarize the protected document.'}\n\n"
+                        f"User request: {execution.purpose or 'Provide a structured summary of the protected document.'}\n\n"
+                        "Extract facts from the protected document below and format your response with these exact sections:\n"
+                        "### Employee Overview\n"
+                        "### Employment Information\n"
+                        "### Compensation\n"
+                        "### Privacy Protection\n"
+                        "### Missing Information\n\n"
+                        "Rules: Extract actual facts only. Do not invent missing information—explicitly mark absent fields "
+                        "(such as joining date or employment status if missing) as Unavailable. Keep masked identifiers masked.\n\n"
                         f"Protected document:\n{protected}"
                     )
                     VerificationAgent().outbound(text, user_prompt, findings, manifest, relationships)
                     llm_resp = router.invoke(
                         LLMRequest(
                             system_prompt=(
-                                'You are a privacy-safe enterprise AI assistant. Answer the user request '
-                                'using only the protected document context provided. Do not infer or '
-                                'reconstruct masked identifiers.'
+                                'You are a privacy-safe enterprise AI assistant. Extract factual information '
+                                'using only the protected document context provided. Never invent missing fields '
+                                'and never infer or reconstruct masked identifiers.'
                             ),
                             prompt=user_prompt,
                             model=route_cfgs[0].model,
