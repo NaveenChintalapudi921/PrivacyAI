@@ -72,13 +72,19 @@ export function WorkspaceChat({ messages, availableDepartments = [], onRetry, on
             {msg.attachmentName && (
               <p className="mb-1 text-xs opacity-80">Attached: {msg.attachmentName}</p>
             )}
-            {msg.status === 'loading' ? (
+            {msg.status === 'loading' && !msg.content && !msg.approval ? (
               <div className="flex items-center gap-2 text-sm text-slate-500">
                 <LoadingSpinner size="sm" />
                 <span>Validating permissions &amp; running Privacy Gateway…</span>
               </div>
             ) : (
               <div className="space-y-2">
+                {msg.status === 'loading' && (
+                  <div className="flex items-center gap-2 text-xs font-medium text-amber-600 dark:text-amber-400">
+                    <LoadingSpinner size="sm" />
+                    <span>In progress…</span>
+                  </div>
+                )}
                 <p className="whitespace-pre-wrap text-sm leading-6">{msg.content}</p>
                 {msg.status === 'error' && msg.unassignedDocumentId && onAssignDepartment && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs dark:border-amber-800/60 dark:bg-amber-950/20">

@@ -466,6 +466,14 @@ class ApprovalAction(GatewayView):
             approval_id, organization, request.user,
             serializer.validated_data['decision'], serializer.validated_data['reason'],
         )
+        if serializer.validated_data['decision'] == 'APPROVED' and execution.agent.default_code:
+            execution = resume_execution(
+                execution,
+                execution.requested_by,
+                internal_credential(execution.agent),
+                shared_default=True,
+            )
+            enqueue(execution)
         return Response(serialize_execution(execution, request))
 
 

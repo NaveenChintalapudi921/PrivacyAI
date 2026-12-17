@@ -340,12 +340,82 @@ class OrchestratorAgent:
             if execution.operation == 'SUMMARIZE':
                 execution = advance(execution, attempt, 'FORWARDING', 'gateway', summary=summary, decision=decision)
                 check_live(execution, attempt)
-                output = forward_local(
-                    protected, timeout=max(1, (execution.deadline_at - timezone.now()).total_seconds()),
-                    inspect_payload=lambda payload: VerificationAgent().outbound(
-                        text, payload, findings, manifest, relationships,
-                    ),
-                )
+                from apps.ai_engine.models import LLMProviderConfig, LLMUsageRecord
+                from apps.ai_engine.providers.router import LLMRouter, ProviderRouteConfig
+                from apps.ai_engine.providers.schemas import LLMRequest
+                active_cfgs = list(LLMProviderConfig.objects.filter(organization=execution.organization, is_active=True))
+                if active_cfgs:
+                    route_cfgs = [
+                        ProviderRouteConfig(
+                            id=str(c.id),
+                            name=c.name,
+                            provider_type=c.provider_type,
+                            base_url=c.base_url,
+                            model=c.model,
+                            api_key=c.get_api_key(),
+                            timeout=getattr(c, 'timeout_seconds', 60),
+                            max_tokens=c.max_tokens,
+                            is_active=c.is_active,
+                            is_default=c.is_default,
+                            is_local=c.is_local,
+                        )
+                        for c in active_cfgs
+                    ]
+                    router = LLMRouter(route_cfgs)
+                    user_prompt = (
+                        f"User request: {execution.purpose or 'Summarize the protected document.'}\n\n"
+                        f"Protected document:\n{protected}"
+                    )
+                    VerificationAgent().outbound(text, user_prompt, findings, manifest, relationships)
+                    llm_resp = router.invoke(
+                        LLMRequest(
+                            system_prompt=(
+                                'You are a privacy-safe enterprise AI assistant. Answer the user request '
+                                'using only the protected document context provided. Do not infer or '
+                                'reconstruct masked identifiers.'
+                            ),
+                            prompt=user_prompt,
+                            model=route_cfgs[0].model,
+                        ),
+                        classification=classification,
+                        privacy_verified=True,
+                    )
+                    output = getattr(llm_resp, 'text', '') or getattr(llm_resp, 'content', '') or ''
+                    usage = getattr(llm_resp, 'usage', None)
+                    in_tok = getattr(usage, 'input_tokens', 0) if usage else 0
+                    out_tok = getattr(usage, 'output_tokens', 0) if usage else 0
+                    tot_tok = getattr(usage, 'total_tokens', 0) if usage else (in_tok + out_tok)
+                    LLMUsageRecord.objects.create(
+                        organization=execution.organization,
+                        user=execution.requested_by,
+                        agent_id=execution.agent_id,
+                        provider_config=active_cfgs[0],
+                        provider_type=llm_resp.provider,
+                        model=llm_resp.model,
+                        task_name=execution.default_task_id or execution.operation,
+                        execution_id=execution.id,
+                        status='SUCCESS',
+                        input_tokens=in_tok,
+                        output_tokens=out_tok,
+                        total_tokens=tot_tok,
+                        latency_ms=llm_resp.latency_ms,
+                    )
+                    summary['llm_execution'] = {
+                        'provider': llm_resp.provider,
+                        'model': llm_resp.model,
+                        'latency_ms': llm_resp.latency_ms,
+                        'input_tokens': in_tok,
+                        'output_tokens': out_tok,
+                        'total_tokens': tot_tok,
+                        'llm_invocation_completed': True,
+                    }
+                else:
+                    output = forward_local(
+                        protected, timeout=max(1, (execution.deadline_at - timezone.now()).total_seconds()),
+                        inspect_payload=lambda payload: VerificationAgent().outbound(
+                            text, payload, findings, manifest, relationships,
+                        ),
+                    )
                 VerificationAgent().inbound(text, output, findings)
                 summary['response_verification'] = 'PASSED'
             # Cancellation, credential revocation and policy changes during transport block release.

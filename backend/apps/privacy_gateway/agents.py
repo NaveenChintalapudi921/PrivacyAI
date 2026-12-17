@@ -270,7 +270,8 @@ class VerificationAgent:
 
     def inbound(self, original, response, findings):
         if detect_sensitive_entities(response) or inspect_residual_types(response) or any(
-            original[f['start_position']:f['end_position']].casefold() in response.casefold()
+            len(original[f['start_position']:f['end_position']].strip()) >= 4
+            and original[f['start_position']:f['end_position']].casefold() in response.casefold()
             for f in findings
         ):
             raise GatewayBlocked('RESPONSE_VERIFICATION_FAILED')

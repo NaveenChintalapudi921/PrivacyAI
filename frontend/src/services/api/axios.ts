@@ -1,11 +1,13 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
 import { setActiveOrganization } from '../organization';
+import { clearTabSession, getTabAccessToken, getTabOrganizationId } from '../tabSession';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1';
 const ACCESS_TOKEN_KEY = 'authToken';
 const REFRESH_TOKEN_KEY = 'refreshToken';
 
 export function clearAuthState() {
+  clearTabSession();
   localStorage.removeItem(ACCESS_TOKEN_KEY);
   localStorage.removeItem(REFRESH_TOKEN_KEY);
   setActiveOrganization('');
@@ -24,7 +26,11 @@ class ApiClient {
     });
 
     this.client.interceptors.request.use(async (config) => {
-      const organizationId = localStorage.getItem('organizationId');
+      const token = getTabAccessToken();
+      if (token && config.headers && !config.headers.has('Authorization')) {
+        config.headers.set('Authorization', `Bearer ${token}`);
+      }
+      const organizationId = getTabOrganizationId() || localStorage.getItem('organizationId');
       const csrfMatch = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
       if (csrfMatch && config.headers && !config.headers.has('X-CSRFToken')) {
         config.headers.set('X-CSRFToken', decodeURIComponent(csrfMatch[1]));

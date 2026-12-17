@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { authAPI } from '@services/api/endpoints';
 import { apiClient, clearAuthState } from '@services/api/axios';
+import { getTabSessionId, setTabAccessToken } from '@services/tabSession';
 
 export interface EffectivePermissionsResponse {
   user: { id: string; email: string; username: string };
@@ -9,12 +10,15 @@ export interface EffectivePermissionsResponse {
   permissions: string[];
 }
 
-export const useEffectivePermissions = (enabled = true) =>
+export const useEffectivePermissions = (enabled = true, organizationId?: string) =>
   useQuery({
-    queryKey: ['effectivePermissions'],
+    queryKey: ['effectivePermissions', getTabSessionId(), organizationId || 'default'],
     queryFn: async (): Promise<EffectivePermissionsResponse | null> => {
       try {
-        const res = await apiClient.get<EffectivePermissionsResponse>('/enterprise/permissions/me/');
+        const res = await apiClient.get<EffectivePermissionsResponse>(
+          '/enterprise/permissions/me/',
+          organizationId ? { headers: { 'X-Organization-ID': organizationId } } : undefined,
+        );
         return res.data;
       } catch {
         return null;
@@ -30,8 +34,12 @@ export const useLogin = () => {
     mutationFn: async (credentials: { email: string; password: string }) => {
       return authAPI.login(credentials);
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      const token = (data as { data?: { access_token?: string } })?.data?.access_token;
       clearAuthState();
+      if (token) {
+        setTabAccessToken(token);
+      }
       queryClient.clear();
     },
   });
@@ -52,8 +60,12 @@ export const useRegister = () => {
       await authAPI.register(registration as never);
       return { needsEmailConfirmation: false };
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      const token = (data as { data?: { access_token?: string } })?.data?.access_token;
       clearAuthState();
+      if (token) {
+        setTabAccessToken(token);
+      }
       queryClient.clear();
     },
   });

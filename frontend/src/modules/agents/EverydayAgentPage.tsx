@@ -79,6 +79,25 @@ function describeError(error: unknown) {
   return 'The request could not be completed. No unverified result was released.';
 }
 
+function formatInspectSummary(execution: AgentExecution): string {
+  const s = execution.summary as Record<string, unknown> | undefined;
+  const risk = (s?.risk as Record<string, unknown> | undefined) || {};
+  const categories = Array.isArray(risk.identified_risks) ? (risk.identified_risks as string[]) : [];
+  const actions = Array.isArray(s?.protection_actions) ? (s.protection_actions as string[]) : [];
+  const lines = [
+    `Privacy Inspection Report (${execution.decision.replace(/_/g, ' ')})`,
+    `• Risk Level: ${risk.risk_level ?? 'Unknown'} (Score: ${risk.risk_score ?? 'N/A'}/100)`,
+    `• Classification: ${String(s?.classification ?? 'N/A')}`,
+    `• Findings Detected: ${String(s?.finding_count ?? 0)}${categories.length ? ` (${categories.join(', ')})` : ''}`,
+    `• Protection Actions: ${actions.length ? actions.join(', ') : 'None'}`,
+    `• Outbound Verification: ${String(s?.verification_status ?? 'N/A')} | Residual Risk: ${String(s?.residual_risk_score ?? 'N/A')}`,
+  ];
+  if (execution.approval?.status) {
+    lines.push(`• Approval: ${execution.approval.status}`);
+  }
+  return lines.join('\n');
+}
+
 function executionMessage(execution: AgentExecution) {
   if (execution.error_code === 'PROVIDER_UNAVAILABLE' || execution.error_code === 'PROVIDER_TIMEOUT') return 'The local AI model is unavailable or timed out. No cloud provider was used. Try an inspection task.';
   if (denialReasons[execution.error_code]) return denialReasons[execution.error_code];
@@ -195,18 +214,25 @@ export function EverydayAgentPage() {
 
   useEffect(() => {
     if (!execution) return;
-    const terminal = ['COMPLETED', 'FAILED', 'REJECTED', 'CANCELLED', 'WAITING_FOR_APPROVAL'].includes(execution.state);
+    const terminal = ['COMPLETED', 'FAILED', 'REJECTED', 'BLOCKED', 'CANCELLED'].includes(execution.state);
+    const isError = ['FAILED', 'REJECTED', 'BLOCKED'].includes(execution.state);
     setConversation((prev) =>
       prev.map((m) =>
         m.executionId === execution.id
           ? {
               ...m,
-              status: execution.state === 'FAILED' || execution.state === 'REJECTED' ? 'error' : terminal ? 'done' : 'loading',
+              status: isError ? 'error' : terminal ? 'done' : 'loading',
               content:
+                (execution.state === 'COMPLETED' && execution.response_text) ||
+                (execution.state === 'COMPLETED' && execution.operation === 'INSPECT' && execution.summary
+                  ? formatInspectSummary(execution)
+                  : '') ||
                 execution.summary?.risk?.reasoning ||
                 (execution.state === 'WAITING_FOR_APPROVAL'
-                  ? 'Awaiting authorized human approval before releasing output.'
-                  : `Execution state: ${execution.state}`),
+                  ? 'Waiting for authorized human approval before releasing output.'
+                  : execution.state === 'BLOCKED' && execution.approval?.status === 'REJECTED'
+                    ? 'Request was rejected by an authorized reviewer.'
+                    : `Execution state: ${execution.state}`),
               approval: execution.approval
                 ? {
                     id: execution.approval.id,
@@ -221,7 +247,7 @@ export function EverydayAgentPage() {
           : m,
       ),
     );
-  }, [execution, role, user.data?.data.id]);
+  }, [execution, effectivePerms.data?.permissions, user.data?.data.id]);
 
   const resetTask = () => {
     setSearchParams({});
@@ -336,7 +362,7 @@ export function EverydayAgentPage() {
   if (organizations.isError) return <PageContainer><ErrorState message="Organizations could not be loaded." retry={() => void organizations.refetch()} /></PageContainer>;
   if (!organizations.data?.data.results.length) return <PageContainer><PageHeader title="Your AI agents are ready to help." subtitle="Start with an organization to use protected document tasks." /><div className="page-content"><EmptyState title="Start with an organization" description="Create an organization or accept an invitation to use scoped agents and documents." /><Link className="text-emerald-300" to="/enterprise?tab=Members">Create or join an organization</Link></div></PageContainer>;
 
-  const isHomeState = !execution && !linkedExecutionId;
+  const isHomeState = (!execution && !linkedExecutionId) || conversation.length > 0;
   const displayName = user.data?.data?.first_name || user.data?.data?.username || user.data?.data?.email;
 
   if (isHomeState) {

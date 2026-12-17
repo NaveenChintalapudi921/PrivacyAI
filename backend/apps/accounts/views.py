@@ -95,15 +95,21 @@ def login_view(request):
             status=status.HTTP_403_FORBIDDEN,
         )
 
+    from .authentication import issue_tab_token
     login(request, user)
-    return Response({'user': UserSerializer(user).data})
+    return Response({'user': UserSerializer(user).data, 'access_token': issue_tab_token(user)})
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def logout_view(request):
-    """Flush the current Django session."""
-    logout(request)
+    """Flush the current Django session or revoke the per-tab bearer token."""
+    from .authentication import revoke_tab_token
+    auth = request.META.get('HTTP_AUTHORIZATION', '')
+    if auth.startswith('Bearer '):
+        revoke_tab_token(auth[7:].strip())
+    else:
+        logout(request)
     return Response({'detail': 'Logged out.'})
 
 

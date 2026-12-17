@@ -21,7 +21,7 @@ class ProtectedDocumentSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProtectedDocument
         fields = [
-            'id', 'original_filename', 'file_type', 'file_size', 'checksum',
+            'id', 'original_filename', 'file_type', 'file_size', 'checksum', 'department',
             'collection', 'folder', 'created_at', 'job_id', 'job_status',
             'risk_level', 'verification_status', 'report_created_at', 'detected_categories',
         ]

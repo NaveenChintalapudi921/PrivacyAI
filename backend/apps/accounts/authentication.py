@@ -1,108 +1,48 @@
-import re
 import uuid
-
 from django.contrib.auth import get_user_model
-from django.db import transaction
-from rest_framework.authentication import BaseAuthentication, get_authorization_header
-from rest_framework.exceptions import APIException, AuthenticationFailed
+from django.core.cache import cache
+from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
+from rest_framework.authentication import BaseAuthentication
+from rest_framework.exceptions import AuthenticationFailed
 
-from common.supabase import (
-    SupabaseConfigurationError,
-    SupabaseRequestError,
-    SupabaseUnavailable,
-    get_supabase_user,
-)
+_SIGNER = TimestampSigner(salt='privacyshield.tab_session')
+_MAX_AGE_SECONDS = 60 * 60 * 24 * 7  # 7 days
 
 
-class SupabaseAuthUnavailable(APIException):
-    status_code = 503
-    default_detail = 'Supabase authentication is temporarily unavailable.'
-    default_code = 'supabase_auth_unavailable'
+def issue_tab_token(user) -> str:
+    jti = uuid.uuid4().hex
+    return _SIGNER.sign(f'{user.pk}:{jti}')
 
 
-def _username_for(auth_user, email, user_id):
-    metadata = auth_user.get('user_metadata')
-    requested = metadata.get('username') if isinstance(metadata, dict) else None
-    candidate = requested or email.split('@', 1)[0]
-    username = re.sub(r'[^A-Za-z0-9.@+_-]', '-', str(candidate)).strip('.-+_')[:140]
-    username = username or 'user'
-    User = get_user_model()
-    if User.objects.filter(username__iexact=username).exists():
-        username = f'{username[:140]}-{user_id.hex[:8]}'
-    return username
-
-
-@transaction.atomic
-def _get_or_link_user(auth_user):
-    User = get_user_model()
+def revoke_tab_token(raw_token: str) -> None:
     try:
-        user_id = uuid.UUID(str(auth_user.get('id')))
-    except (ValueError, TypeError, AttributeError) as exc:
-        raise AuthenticationFailed('Supabase returned an invalid user identity.') from exc
-
-    email = auth_user.get('email')
-    if not isinstance(email, str) or not email.strip():
-        raise AuthenticationFailed('This Supabase account must have an email address.')
-    email = email.strip().lower()
-
-    user = User.objects.select_for_update().filter(supabase_user_id=user_id).first()
-    if user:
-        conflicting_email = User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists()
-        if conflicting_email:
-            raise AuthenticationFailed('The Supabase account email is already linked to another profile.')
-        if user.email != email:
-            user.email = email
-            user.save(update_fields=['email', 'updated_at'])
-        return user
-
-    user = User.objects.select_for_update().filter(email__iexact=email).first()
-    if user:
-        if user.supabase_user_id:
-            raise AuthenticationFailed('This profile is linked to a different Supabase account.')
-        if not auth_user.get('email_confirmed_at'):
-            raise AuthenticationFailed('Confirm your Supabase email before linking an existing profile.')
-        if not user.is_active:
-            raise AuthenticationFailed('This account is inactive.')
-        user.supabase_user_id = user_id
-        user.save(update_fields=['supabase_user_id', 'updated_at'])
-        return user
-
-    user = User(
-        username=_username_for(auth_user, email, user_id),
-        email=email,
-        supabase_user_id=user_id,
-    )
-    user.set_unusable_password()
-    user.save()
-    return user
+        payload = _SIGNER.unsign(raw_token, max_age=_MAX_AGE_SECONDS)
+        _, jti = payload.split(':', 1)
+        cache.set(f'revoked_tab_token:{jti}', True, timeout=_MAX_AGE_SECONDS)
+    except (BadSignature, SignatureExpired, ValueError):
+        pass
 
 
-class SupabaseAuthentication(BaseAuthentication):
+class PerTabBearerAuthentication(BaseAuthentication):
+    keyword = 'Bearer'
+
     def authenticate(self, request):
-        authorization = get_authorization_header(request).split()
-        if not authorization:
+        auth = request.META.get('HTTP_AUTHORIZATION', '')
+        if not auth.startswith(f'{self.keyword} '):
             return None
-        if authorization[0].lower() != b'bearer':
+        raw_token = auth[len(self.keyword) + 1:].strip()
+        if not raw_token:
             return None
-        if len(authorization) != 2:
-            raise AuthenticationFailed('Invalid authorization header.')
-
         try:
-            access_token = authorization[1].decode('utf-8')
-            auth_user = get_supabase_user(access_token)
-        except UnicodeDecodeError as exc:
-            raise AuthenticationFailed('Invalid authorization token.') from exc
-        except SupabaseRequestError as exc:
-            if exc.status_code in (401, 403):
-                raise AuthenticationFailed('Invalid or expired Supabase session.') from exc
-            raise SupabaseAuthUnavailable() from exc
-        except (SupabaseConfigurationError, SupabaseUnavailable) as exc:
-            raise SupabaseAuthUnavailable() from exc
-
-        user = _get_or_link_user(auth_user)
-        if not user.is_active:
-            raise AuthenticationFailed('This account is inactive.')
-        return user, access_token
-
-    def authenticate_header(self, request):
-        return 'Bearer'
+            payload = _SIGNER.unsign(raw_token, max_age=_MAX_AGE_SECONDS)
+            user_id, jti = payload.split(':', 1)
+        except (BadSignature, SignatureExpired, ValueError) as exc:
+            raise AuthenticationFailed('Invalid or expired session token.') from exc
+        if cache.get(f'revoked_tab_token:{jti}'):
+            raise AuthenticationFailed('Session token has been revoked.')
+        User = get_user_model()
+        try:
+            user = User.objects.get(pk=user_id, is_active=True)
+        except User.DoesNotExist as exc:
+            raise AuthenticationFailed('User not found or inactive.') from exc
+        return (user, raw_token)

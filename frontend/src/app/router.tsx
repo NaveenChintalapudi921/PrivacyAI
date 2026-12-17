@@ -5,6 +5,7 @@ import { DashboardPage } from '@modules/dashboard/DashboardPage';
 import { SystemStatusPage } from '@modules/system-status/SystemStatusPage';
 import { AIProcessingPage } from '@modules/ai/AIProcessingPage';
 import { ProviderManagementPage } from '@modules/ai/ProviderManagementPage';
+import { ProfileSettingsPage } from '@modules/accounts/ProfileSettingsPage';
 import { EnterpriseWorkspacePage } from '@modules/enterprise/EnterpriseWorkspacePage';
 import { ProtectedRoute } from '@components/shared/ProtectedRoute';
 import { AppLayout } from './App';
@@ -77,6 +78,26 @@ export const routes = [
       <ProtectedRoute>
         <AppLayout>
           <ProviderManagementPage />
+        </AppLayout>
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: '/profile',
+    element: (
+      <ProtectedRoute>
+        <AppLayout>
+          <ProfileSettingsPage />
+        </AppLayout>
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: '/settings',
+    element: (
+      <ProtectedRoute>
+        <AppLayout>
+          <ProfileSettingsPage />
         </AppLayout>
       </ProtectedRoute>
     ),
